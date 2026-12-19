@@ -35,14 +35,23 @@ jobs:
       - name: ساخت APK نسخه Debug
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: ساخت APK نسخه Release (امضا با کلید ثابت مخزن)
+      - name: ساخت APK نسخه Release (امضا با GitHub Secrets)
+        env:
+          RELEASE_STORE_FILE: keystore/app.keystore
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: کپی خروجی‌ها
         run: |
           mkdir -p apk-output
           cp app/build/outputs/apk/debug/app-debug.apk apk-output/CalendarWeather-debug.apk
-          cp app/build/outputs/apk/release/app-release.apk apk-output/CalendarWeather-release.apk
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk apk-output/CalendarWeather-release.apk
+          elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp app/build/outputs/apk/release/app-release-unsigned.apk apk-output/CalendarWeather-release-unsigned.apk
+          fi
 
       - name: آپلود APK به‌صورت Artifact در تب Actions
         uses: actions/upload-artifact@v4
@@ -52,7 +61,7 @@ jobs:
           retention-days: 90
 
       - name: انتشار APK در صفحه Releases (فقط هنگام ساخت تگ v...)
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && hashFiles('apk-output/CalendarWeather-release.apk') != ''
         uses: softprops/action-gh-release@v2
         with:
           files: apk-output/CalendarWeather-release.apk

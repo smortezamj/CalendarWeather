@@ -1,5 +1,7 @@
 package com.calendarweather.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -41,9 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,7 +58,7 @@ object AboutInfo {
     const val SOCIAL_ID = "@smo_mousavi"
     const val TELEGRAM_URL = "https://t.me/smo_mousavi"
     const val INSTAGRAM_URL = "https://instagram.com/smo_mousavi"
-    const val VERSION_FA = "۲.۳"
+    const val VERSION_FA = "۲.۴"
 }
 
 /**
@@ -66,7 +66,6 @@ object AboutInfo {
  */
 @Composable
 fun AboutScreen() {
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
     Column(
@@ -195,7 +194,8 @@ fun AboutScreen() {
                         )
                     }
                     IconButton(onClick = {
-                        clipboard.setText(AnnotatedString(AboutInfo.SOCIAL_ID))
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("social_id", AboutInfo.SOCIAL_ID))
                         Toast.makeText(context, "شناسه کپی شد", Toast.LENGTH_SHORT).show()
                     }) {
                         Icon(
@@ -269,6 +269,7 @@ fun AboutScreen() {
                     "فاز ماه و منزل ماه در هر روز + نمای سالانه",
                     "مناسبت‌های رسمی ایران و مناسبت‌های شخصی با یادآور",
                     "اوقات شرعی برای شهر انتخابی + قبله‌نمای قطب‌نمایی زنده با فاصله تا مکه",
+                    "رکعت‌شمار نماز با طراحی محراب اسلامی، شمارش لمسی و سنسور مجاورت",
                     "پیش‌بینی آب‌وهوای ساعتی و ۷ روزه از سرویس رایگان Open-Meteo",
                     "کیفیت هوا (شاخص AQI) و نمودار دما، باد و رطوبت ساعتی",
                     "هشدار وضعیت هوا: بارش سنگین، باد شدید، گرمای شدید و سرما",

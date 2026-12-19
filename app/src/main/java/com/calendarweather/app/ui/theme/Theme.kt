@@ -49,35 +49,61 @@ private data class AccentColors(
     val lightContainer: Color,
     val lightOnContainer: Color,
     val darkPrimary: Color,
+    val darkOnPrimary: Color,
     val darkContainer: Color,
     val darkOnContainer: Color
 )
 
 private val accents = listOf(
-    // آبی (پیش‌فرض)
+    // Blue (default)
     AccentColors(
-        Color(0xFF1565C0), Color(0xFFD6E4FF), Color(0xFF0B3D91),
-        Color(0xFF9FCBFF), Color(0xFF1E4C9A), Color(0xFFD6E4FF)
+        lightPrimary = Color(0xFF1565C0),
+        lightContainer = Color(0xFFD6E4FF),
+        lightOnContainer = Color(0xFF0B3D91),
+        darkPrimary = Color(0xFF9FCBFF),
+        darkOnPrimary = Color(0xFF002F65),
+        darkContainer = Color(0xFF1E4C9A),
+        darkOnContainer = Color(0xFFD6E4FF)
     ),
-    // سبز
+    // Green
     AccentColors(
-        Color(0xFF2E7D32), Color(0xFFC8E6C9), Color(0xFF143D17),
-        Color(0xFFA5D6A7), Color(0xFF1B5E20), Color(0xFFC8E6C9)
+        lightPrimary = Color(0xFF2E7D32),
+        lightContainer = Color(0xFFC8E6C9),
+        lightOnContainer = Color(0xFF143D17),
+        darkPrimary = Color(0xFFA5D6A7),
+        darkOnPrimary = Color(0xFF0A3910),
+        darkContainer = Color(0xFF1B5E20),
+        darkOnContainer = Color(0xFFC8E6C9)
     ),
-    // بنفش
+    // Purple
     AccentColors(
-        Color(0xFF6A1B9A), Color(0xFFE1BEE7), Color(0xFF3D1058),
-        Color(0xFFCE93D8), Color(0xFF4A148C), Color(0xFFE1BEE7)
+        lightPrimary = Color(0xFF6A1B9A),
+        lightContainer = Color(0xFFE1BEE7),
+        lightOnContainer = Color(0xFF3D1058),
+        darkPrimary = Color(0xFFCE93D8),
+        darkOnPrimary = Color(0xFF380054),
+        darkContainer = Color(0xFF4A148C),
+        darkOnContainer = Color(0xFFE1BEE7)
     ),
-    // نارنجی
+    // Orange
     AccentColors(
-        Color(0xFFE65100), Color(0xFFFFE0B2), Color(0xFF6E2C00),
-        Color(0xFFFFB74D), Color(0xFF7A4A00), Color(0xFFFFE0B2)
+        lightPrimary = Color(0xFFE65100),
+        lightContainer = Color(0xFFFFE0B2),
+        lightOnContainer = Color(0xFF6E2C00),
+        darkPrimary = Color(0xFFFFB74D),
+        darkOnPrimary = Color(0xFF4D2600),
+        darkContainer = Color(0xFF7A4A00),
+        darkOnContainer = Color(0xFFFFE0B2)
     ),
-    // صورتی
+    // Pink
     AccentColors(
-        Color(0xFFAD1457), Color(0xFFF8BBD0), Color(0xFF5C0A2E),
-        Color(0xFFF48FB1), Color(0xFF7A1140), Color(0xFFF8BBD0)
+        lightPrimary = Color(0xFFAD1457),
+        lightContainer = Color(0xFFF8BBD0),
+        lightOnContainer = Color(0xFF5C0A2E),
+        darkPrimary = Color(0xFFF48FB1),
+        darkOnPrimary = Color(0xFF540026),
+        darkContainer = Color(0xFF7A1140),
+        darkOnContainer = Color(0xFFF8BBD0)
     )
 )
 
@@ -103,7 +129,7 @@ private val LightColors = lightColorScheme(
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF9FCBFF),
-    onPrimary = Color(0xFF0B3D91),
+    onPrimary = Color(0xFF002F65),
     primaryContainer = Color(0xFF1E4C9A),
     onPrimaryContainer = Color(0xFFD6E4FF),
     secondary = Color(0xFF4DD0E1),
@@ -131,7 +157,7 @@ fun CalendarWeatherTheme(
     val scheme = if (darkTheme) {
         DarkColors.copy(
             primary = accent.darkPrimary,
-            onPrimary = accent.darkOnContainer,
+            onPrimary = accent.darkOnPrimary,
             primaryContainer = accent.darkContainer,
             onPrimaryContainer = accent.darkOnContainer
         )

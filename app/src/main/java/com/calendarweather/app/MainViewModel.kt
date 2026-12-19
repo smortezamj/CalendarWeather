@@ -26,15 +26,20 @@ import com.calendarweather.app.weather.WeatherCodes
 import com.calendarweather.app.widget.WeatherWidgetBig
 import com.calendarweather.app.widget.WeatherWidgetProvider
 import com.google.gson.Gson
+import com.google.gson.JsonElement
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.Locale
+import java.util.UUID
 
 /**
- * لایه وضعیت اپلیکیشن: شهر، جستجو، علاقه‌مندی‌ها، آب‌وهوا، اوقات شرعی،
- * کیفیت هوا، مناسبت‌های شخصی و تنظیمات
+ * Central application state holder for selected city, search, favorites,
+ * weather forecast, prayer times, air quality, personal events, and settings.
  */
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -59,6 +64,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val loading: Boolean = false,
         val error: String? = null,
         val data: AirCurrent? = null
+    )
+
+    data class CityWeatherInfo(
+        val city: City,
+        val temp: Double?,
+        val code: Int?,
+        val isDay: Boolean
+    )
+
+    data class CitiesWeatherState(
+        val loading: Boolean = false,
+        val error: String? = null,
+        val items: List<CityWeatherInfo> = emptyList()
     )
 
     private val _city = MutableStateFlow(cityStore.loadCurrent())
@@ -88,16 +106,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _settings = MutableStateFlow(settingsStore.load())
     val settings: StateFlow<AppSettings> = _settings
 
-    /** وضعیت فعلی هوا در همه شهرهای علاقه‌مندی */
-    data class CityWeatherInfo(
-        val city: City,
-        val temp: Double?,
-        val code: Int?,
-        val isDay: Boolean
-    )
-
-    private val _citiesWeather = MutableStateFlow<List<CityWeatherInfo>>(emptyList())
-    val citiesWeather: StateFlow<List<CityWeatherInfo>> = _citiesWeather
+    private val _citiesWeather = MutableStateFlow(CitiesWeatherState())
+    val citiesWeather: StateFlow<CitiesWeatherState> = _citiesWeather
 
     private val gson = Gson()
 
@@ -111,15 +121,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshAir()
     }
 
-    private fun refreshForecast() {
+    private fun refreshForecast(clearExisting: Boolean = false) {
         val current = _city.value
-        _weather.value = WeatherState(loading = true)
+        val previousData = if (clearExisting) null else _weather.value.data
+        _weather.value = WeatherState(loading = true, error = null, data = previousData)
         viewModelScope.launch {
             runCatching {
                 ApiClient.forecastApi.forecast(current.latitude, current.longitude)
             }.onSuccess { response ->
-                _weather.value = WeatherState(data = response)
-                // ذخیره خلاصه هوا برای ویجت‌ها + بروزرسانی ویجت‌ها
+                _weather.value = WeatherState(loading = false, error = null, data = response)
                 val cur = response.current
                 val info = WeatherCodes.info(cur?.weather_code, (cur?.is_day ?: 1) == 1)
                 val daily = response.daily
@@ -145,47 +155,65 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 WeatherWidgetProvider.pushAll(getApplication())
                 WeatherWidgetBig.pushAll(getApplication())
             }.onFailure { e ->
-                _weather.value = WeatherState(error = errorText(e))
+                _weather.value = WeatherState(
+                    loading = false,
+                    error = errorText(e),
+                    data = previousData
+                )
             }
         }
     }
 
-    private fun refreshPrayer() {
+    private fun refreshPrayer(clearExisting: Boolean = false) {
         val current = _city.value
-        _prayer.value = PrayerState(loading = true)
+        val previousData = if (clearExisting) null else _prayer.value.data
+        _prayer.value = PrayerState(loading = true, error = null, data = previousData)
         viewModelScope.launch {
             runCatching {
                 val g = PersianDate.jdnToGregorian(PersianDate.todayJdn())
-                val dateStr =
-                    String.format(java.util.Locale.US, "%02d-%02d-%04d", g.d, g.m, g.y)
+                val dateStr = String.format(Locale.US, "%02d-%02d-%04d", g.d, g.m, g.y)
                 PrayerApiClient.api.timings(dateStr, current.latitude, current.longitude)
                     .data?.timings
             }.onSuccess { timings ->
-                _prayer.value = PrayerState(data = timings)
+                _prayer.value = PrayerState(loading = false, error = null, data = timings)
             }.onFailure {
-                _prayer.value = PrayerState(error = "دریافت اوقات شرعی ناموفق بود")
+                _prayer.value = PrayerState(
+                    loading = false,
+                    error = if (previousData == null) "دریافت اوقات شرعی ناموفق بود" else null,
+                    data = previousData
+                )
             }
         }
     }
 
-    private fun refreshAir() {
+    private fun refreshAir(clearExisting: Boolean = false) {
         val current = _city.value
-        _air.value = AirState(loading = true)
+        val previousData = if (clearExisting) null else _air.value.data
+        _air.value = AirState(loading = true, error = null, data = previousData)
         viewModelScope.launch {
             runCatching {
                 AirClient.api.airQuality(current.latitude, current.longitude).current
             }.onSuccess { airCurrent ->
-                _air.value = AirState(data = airCurrent)
+                _air.value = AirState(loading = false, error = null, data = airCurrent)
             }.onFailure {
-                _air.value = AirState(error = "دریافت کیفیت هوا ناموفق بود")
+                _air.value = AirState(
+                    loading = false,
+                    error = if (previousData == null) "دریافت کیفیت هوا ناموفق بود" else null,
+                    data = previousData
+                )
             }
         }
     }
 
     fun selectCity(c: City) {
+        val cityChanged = c.name != _city.value.name ||
+            c.latitude != _city.value.latitude ||
+            c.longitude != _city.value.longitude
         _city.value = c
         cityStore.saveCurrent(c)
-        refreshWeather()
+        refreshForecast(clearExisting = cityChanged)
+        refreshPrayer(clearExisting = cityChanged)
+        refreshAir(clearExisting = cityChanged)
     }
 
     fun search(query: String) {
@@ -212,9 +240,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val existing = list.indexOfFirst {
             it.name == c.name && it.latitude == c.latitude && it.longitude == c.longitude
         }
-        if (existing >= 0) list.removeAt(existing) else list.add(c)
+        if (existing >= 0) {
+            list.removeAt(existing)
+        } else {
+            list.add(c)
+        }
         _favorites.value = list
         cityStore.saveFavorites(list)
+        if (_citiesWeather.value.items.isNotEmpty()) {
+            _citiesWeather.value = _citiesWeather.value.copy(
+                items = _citiesWeather.value.items.filter { item ->
+                    list.any {
+                        it.name == item.city.name &&
+                            it.latitude == item.city.latitude &&
+                            it.longitude == item.city.longitude
+                    }
+                }
+            )
+        }
     }
 
     fun isFavorite(c: City): Boolean =
@@ -222,21 +265,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.name == c.name && it.latitude == c.latitude && it.longitude == c.longitude
         }
 
-    /** دریافت وضعیت فعلی همه شهرهای علاقه‌مندی در یک درخواست */
+    /**
+     * Fetches current weather for all favorite cities.
+     * Supports both single-object (1 city) and array (multiple cities) responses from Open-Meteo.
+     */
     fun refreshCitiesWeather() {
         val favs = _favorites.value
         if (favs.isEmpty()) {
-            _citiesWeather.value = emptyList()
+            _citiesWeather.value = CitiesWeatherState(loading = false, error = null, items = emptyList())
             return
         }
+        val previousItems = _citiesWeather.value.items
+        _citiesWeather.value = CitiesWeatherState(loading = true, error = null, items = previousItems)
+
         viewModelScope.launch {
             runCatching {
-                ApiClient.forecastApi.forecastMulti(
+                val element = ApiClient.forecastApi.forecastMulti(
                     latitude = favs.joinToString(",") { it.latitude.toString() },
                     longitude = favs.joinToString(",") { it.longitude.toString() }
                 )
-            }.onSuccess { list ->
-                _citiesWeather.value = list.mapIndexedNotNull { i, r ->
+                parseMultiForecast(element)
+            }.onSuccess { responses ->
+                val items = responses.mapIndexedNotNull { i, r ->
                     favs.getOrNull(i)?.let { c ->
                         CityWeatherInfo(
                             city = c,
@@ -246,14 +296,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
+                _citiesWeather.value = CitiesWeatherState(
+                    loading = false,
+                    error = if (items.isEmpty()) "اطلاعاتی برای شهرهای انتخابی دریافت نشد" else null,
+                    items = items
+                )
+            }.onFailure { e ->
+                _citiesWeather.value = CitiesWeatherState(
+                    loading = false,
+                    error = errorText(e),
+                    items = previousItems
+                )
             }
         }
     }
 
-    // ---------- مناسبت‌های شخصی ----------
+    private fun parseMultiForecast(element: JsonElement): List<ForecastResponse> {
+        return when {
+            element.isJsonArray -> element.asJsonArray.mapNotNull { item ->
+                runCatching { gson.fromJson(item, ForecastResponse::class.java) }.getOrNull()
+            }
+            element.isJsonObject -> listOfNotNull(
+                runCatching { gson.fromJson(element, ForecastResponse::class.java) }.getOrNull()
+            )
+            else -> emptyList()
+        }
+    }
+
+    // ---------- Personal Events ----------
 
     fun addPersonalEvent(title: String, month: Int, day: Int, remind: Boolean) {
-        val id = java.util.UUID.randomUUID().toString()
+        val id = UUID.randomUUID().toString()
         _personalEvents.value = _personalEvents.value +
             PersonalEvent(id = id, title = title, month = month, day = day, remind = remind)
         eventStore.save(_personalEvents.value)
@@ -264,40 +337,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         eventStore.save(_personalEvents.value)
     }
 
-    /** خروجی رویدادها به فایل (پشتیبان‌گیری) */
+    /** Exports personal events as JSON off the main thread. */
     fun exportEvents(uri: android.net.Uri) {
         val app = getApplication<Application>()
-        runCatching {
-            app.contentResolver.openOutputStream(uri)?.use { os ->
-                os.write(gson.toJson(_personalEvents.value).toByteArray(Charsets.UTF_8))
+        val snapshot = _personalEvents.value.toList()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = app.contentResolver.openOutputStream(uri)
+                        ?: error("Output stream unavailable")
+                    stream.use { os ->
+                        os.write(gson.toJson(snapshot).toByteArray(Charsets.UTF_8))
+                    }
+                }
             }
-            Toast.makeText(app, "پشتیبان‌گیری رویدادها انجام شد", Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            Toast.makeText(app, "ذخیره فایل ناموفق بود", Toast.LENGTH_SHORT).show()
+            val message = if (result.isSuccess) {
+                "پشتیبان‌گیری رویدادها انجام شد"
+            } else {
+                "ذخیره فایل ناموفق بود"
+            }
+            Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
         }
     }
 
-    /** بازیابی رویدادها از فایل پشتیبان */
+    /** Imports and validates personal events from JSON off the main thread. */
     fun importEvents(uri: android.net.Uri) {
         val app = getApplication<Application>()
-        runCatching {
-            val json = app.contentResolver.openInputStream(uri)?.use {
-                it.readBytes().toString(Charsets.UTF_8)
-            } ?: ""
-            val imported = gson.fromJson(json, Array<PersonalEvent>::class.java).toList()
-            val existing = _personalEvents.value
-            val merged = existing + imported.filter { new ->
-                existing.none { it.id == new.id }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = app.contentResolver.openInputStream(uri)
+                        ?: error("Input stream unavailable")
+                    val json = stream.use { it.readBytes().toString(Charsets.UTF_8) }
+                    require(json.length <= 2_000_000) { "Backup file too large" }
+                    val raw = gson.fromJson(json, Array<PersonalEvent?>::class.java)
+                        ?: emptyArray()
+                    raw.filterNotNull()
+                        .filter { it.title.isNotBlank() && it.month in 1..12 && it.day in 1..31 }
+                        .map { event ->
+                            event.copy(
+                                id = event.id.ifBlank { UUID.randomUUID().toString() },
+                                title = event.title.trim().take(120)
+                            )
+                        }
+                }
             }
-            _personalEvents.value = merged
-            eventStore.save(merged)
-            Toast.makeText(app, "${PersianDate.faNum(imported.size)} رویداد بازیابی شد", Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            Toast.makeText(app, "خواندن فایل پشتیبان ناموفق بود", Toast.LENGTH_SHORT).show()
+            result.onSuccess { imported ->
+                if (imported.isEmpty()) {
+                    Toast.makeText(app, "رویداد معتبری در فایل پیدا نشد", Toast.LENGTH_SHORT).show()
+                    return@onSuccess
+                }
+                val existing = _personalEvents.value
+                val newOnes = imported.filter { candidate ->
+                    existing.none { it.id == candidate.id }
+                }
+                val merged = existing + newOnes
+                _personalEvents.value = merged
+                eventStore.save(merged)
+                Toast.makeText(
+                    app,
+                    "${PersianDate.faNum(newOnes.size)} رویداد جدید بازیابی شد",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }.onFailure {
+                Toast.makeText(app, "خواندن فایل پشتیبان ناموفق بود", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
-    // ---------- تنظیمات ----------
+    // ---------- Settings ----------
 
     fun setThemeMode(mode: Int) {
         _settings.value = _settings.value.copy(themeMode = mode)
@@ -314,12 +422,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsStore.save(_settings.value)
     }
 
-    /** فعال/غیرفعال کردن اعلان صبحگاهی آب‌وهوا */
     fun setMorningNotify(on: Boolean) {
         _settings.value = _settings.value.copy(morningNotify = on)
         settingsStore.save(_settings.value)
         if (on) {
-            WeatherNotifyWorker.schedule(getApplication())
+            WeatherNotifyWorker.schedule(getApplication(), forceUpdate = true)
         } else {
             WeatherNotifyWorker.cancel(getApplication())
         }

@@ -1,17 +1,19 @@
 package com.calendarweather.app.widget
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.widget.RemoteViews
+import com.calendarweather.app.MainActivity
 import com.calendarweather.app.R
 import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.data.WeatherStore
 
 /**
- * ویجت صفحه اصلی: تاریخ امروز (شمسی) + آخرین وضعیت هوای شهر انتخابی
- * داده هوا از آخرین بروزرسانی برنامه خوانده می‌شود؛ تاریخ همیشه از ساعت گوشی تازه است.
+ * Small home-screen widget displaying today's Persian date and latest weather summary.
  */
 class WeatherWidgetProvider : AppWidgetProvider() {
 
@@ -28,6 +30,16 @@ class WeatherWidgetProvider : AppWidgetProvider() {
                 "${PersianDate.weekdayName(jdn)} ${PersianDate.faJalali(PersianDate.jdnToJalali(jdn))}"
 
             val views = RemoteViews(context.packageName, R.layout.widget_weather)
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                1001,
+                launchIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             views.setTextViewText(R.id.tv_date, dateText)
 
             if (summary != null) {
@@ -45,7 +57,6 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             awm.updateAppWidget(ids, views)
         }
 
-        /** بروزرسانی همه ویجت‌ها — بعد از هر دریافت موفق هوا صدا زده می‌شود */
         fun pushAll(context: Context) {
             val awm = AppWidgetManager.getInstance(context)
             val ids = awm.getAppWidgetIds(ComponentName(context, WeatherWidgetProvider::class.java))

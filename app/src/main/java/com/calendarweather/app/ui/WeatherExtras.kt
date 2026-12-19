@@ -22,6 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,11 +43,16 @@ import com.calendarweather.app.weather.AirClient
 import com.calendarweather.app.weather.PrayerApiClient
 
 /**
- * کارت‌های تکمیلی صفحه هوا: اوقات شرعی و قبله، کیفیت هوا و نمودار دمای ساعتی
+ * Supplementary cards for WeatherScreen: prayer times & qibla, air quality, and hourly line chart.
  */
 
 @Composable
-fun PrayerCard(state: MainViewModel.PrayerState, cityName: String, qiblaDeg: Int) {
+fun PrayerCard(
+    state: MainViewModel.PrayerState,
+    cityName: String,
+    qiblaDeg: Int,
+    onOpenRakatCounter: () -> Unit = {}
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -145,6 +151,13 @@ fun PrayerCard(state: MainViewModel.PrayerState, cityName: String, qiblaDeg: Int
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onOpenRakatCounter,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("باز کردن رکعت‌شمار نماز")
+                    }
                 }
             }
         }
@@ -234,11 +247,6 @@ fun AirQualityCard(state: MainViewModel.AirState) {
             }
         }
     }
-}
-
-@Composable
-fun HourlyTempChart(temps: List<Double>, lineColor: Color) {
-    HourlyLineChart(temps, lineColor)
 }
 
 /**

@@ -30,9 +30,9 @@ object EventsRepo {
     private val lunarEvents: Map<String, List<DayEvent>> = mapOf(
         "1/9" to listOf(DayEvent("تاسوعای حسینی", true)),
         "1/10" to listOf(DayEvent("عاشورای حسینی", true)),
-        "1/20" to listOf(DayEvent("اربعین حسینی", true)),
-        "1/28" to listOf(DayEvent("رحلت پیامبر اکرم (ص) و شهادت امام حسن (ع)", true)),
-        "3/12" to listOf(DayEvent("میلاد پیامبر اکرم (ص) و امام صادق (ع)", true)),
+        "2/20" to listOf(DayEvent("اربعین حسینی", true)),
+        "2/28" to listOf(DayEvent("رحلت پیامبر اکرم (ص) و شهادت امام حسن (ع)", true)),
+        "3/17" to listOf(DayEvent("میلاد پیامبر اکرم (ص) و امام صادق (ع)", true)),
         "6/3" to listOf(DayEvent("شهادت حضرت فاطمه زهرا (س)", true)),
         "6/20" to listOf(DayEvent("میلاد حضرت فاطمه (س) و روز زن", true)),
         "7/13" to listOf(DayEvent("میلاد امام علی (ع) و روز پدر", true)),

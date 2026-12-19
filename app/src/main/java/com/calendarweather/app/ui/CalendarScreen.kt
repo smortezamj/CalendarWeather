@@ -41,9 +41,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.calendarweather.app.MainViewModel
 import com.calendarweather.app.MainActivity
 import com.calendarweather.app.calendar.EventsRepo
@@ -71,8 +76,19 @@ import com.calendarweather.app.data.PersonalEvent
  */
 @Composable
 fun CalendarScreen(viewModel: MainViewModel) {
-    val todayJdn = remember { PersianDate.todayJdn() }
-    val todayJalali = remember { PersianDate.jdnToJalali(todayJdn) }
+    var todayJdn by remember { mutableStateOf(PersianDate.todayJdn()) }
+    val todayJalali = remember(todayJdn) { PersianDate.jdnToJalali(todayJdn) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val latest = PersianDate.todayJdn()
+                if (latest != todayJdn) todayJdn = latest
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var viewYear by remember { mutableStateOf(todayJalali.y) }
     var viewMonth by remember { mutableStateOf(todayJalali.m) }
@@ -121,10 +137,12 @@ fun CalendarScreen(viewModel: MainViewModel) {
                         )
                     }
                     IconButton(onClick = {
-                        if (viewMonth == 12) {
-                            viewMonth = 1
-                            viewYear += 1
-                        } else viewMonth -= 1
+                        if (viewMonth <= 1) {
+                            viewMonth = 12
+                            viewYear -= 1
+                        } else {
+                            viewMonth -= 1
+                        }
                     }) {
                         Icon(
                             Icons.Filled.ChevronRight,
@@ -133,7 +151,7 @@ fun CalendarScreen(viewModel: MainViewModel) {
                         )
                     }
                     Text(
-                        text = "${PersianDate.jalaliMonths[viewMonth - 1]} ${PersianDate.faNum(viewYear)}",
+                        text = "${PersianDate.jalaliMonths[(viewMonth - 1).coerceIn(0, 11)]} ${PersianDate.faNum(viewYear)}",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
@@ -141,10 +159,12 @@ fun CalendarScreen(viewModel: MainViewModel) {
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(onClick = {
-                        if (viewMonth == 1) {
-                            viewMonth = 12
-                            viewYear -= 1
-                        } else viewMonth += 1
+                        if (viewMonth >= 12) {
+                            viewMonth = 1
+                            viewYear += 1
+                        } else {
+                            viewMonth += 1
+                        }
                     }) {
                         Icon(
                             Icons.Filled.ChevronLeft,
@@ -254,6 +274,7 @@ fun CalendarScreen(viewModel: MainViewModel) {
             onAddPersonalEvent = { showEventDialog = true },
             onRemovePersonalEvent = { viewModel.removePersonalEvent(it) }
         )
+        Spacer(modifier = Modifier.height(76.dp))
     }
 
     // ---------- نمای سالانه ----------
@@ -389,13 +410,18 @@ private fun TodayCard(todayJdn: Int, personalEvents: List<PersonalEvent>) {
                     )
                 }
                 if (isHoliday) {
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("تعطیل رسمی") },
-                        colors = AssistChipDefaults.assistChipColors(
-                            labelColor = MaterialTheme.colorScheme.error
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = "تعطیل رسمی",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
-                    )
+                    }
                 }
             }
 

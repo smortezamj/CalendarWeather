@@ -1,5 +1,9 @@
 package com.calendarweather.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -38,8 +42,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.calendarweather.app.MainViewModel
 
 /**
@@ -59,6 +65,21 @@ private val accentNames = listOf("آبی", "سبز", "بنفش", "نارنجی",
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsState()
+    val context = LocalContext.current
+    val notifyPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.setMorningNotify(true)
+        } else {
+            viewModel.setMorningNotify(false)
+            Toast.makeText(
+                context,
+                "برای دریافت اعلان صبحگاهی، مجوز اعلان را فعال کنید",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -120,17 +141,23 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .background(color, CircleShape)
-                                    .border(
-                                        width = if (settings.accent == i) 3.dp else 1.dp,
-                                        color = if (settings.accent == i)
-                                            MaterialTheme.colorScheme.onSurface
-                                        else MaterialTheme.colorScheme.outline,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { viewModel.setAccent(i) }
-                            )
+                                    .size(48.dp)
+                                    .clickable { viewModel.setAccent(i) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(color, CircleShape)
+                                        .border(
+                                            width = if (settings.accent == i) 3.dp else 1.dp,
+                                            color = if (settings.accent == i)
+                                                MaterialTheme.colorScheme.onSurface
+                                            else MaterialTheme.colorScheme.outline,
+                                            shape = CircleShape
+                                        )
+                                )
+                            }
                             Spacer(modifier = Modifier.padding(2.dp))
                             Text(
                                 text = accentNames[i],
@@ -207,7 +234,18 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 }
                 Switch(
                     checked = settings.morningNotify,
-                    onCheckedChange = { viewModel.setMorningNotify(it) }
+                    onCheckedChange = { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notifyPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.setMorningNotify(enabled)
+                        }
+                    }
                 )
             }
         }

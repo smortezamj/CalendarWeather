@@ -37,6 +37,7 @@ object AirClient {
     val api: AirQualityApi by lazy {
         Retrofit.Builder()
             .baseUrl("https://air-quality-api.open-meteo.com/")
+            .client(ApiClient.httpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(AirQualityApi::class.java)

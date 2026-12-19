@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,10 +38,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendarweather.app.MainViewModel
+import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.data.City
+import com.calendarweather.app.weather.WeatherCodes
 
 /**
- * برگه «شهرهای من»: مقایسه سریع وضعیت هوا در همه شهرهای علاقه‌مندی
+ * Bottom sheet for comparing current weather across favorite cities.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,18 +60,64 @@ fun CitiesWeatherSheet(viewModel: MainViewModel, onDismiss: () -> Unit) {
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp)
         ) {
-            Text(
-                text = "شهرهای من",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "مقایسه سریع آب‌وهوای شهرهای علاقه‌مندی",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.padding(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "شهرهای من",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "مقایسه سریع آب‌وهوای شهرهای علاقه‌مندی",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (favorites.isNotEmpty()) {
+                    IconButton(onClick = { viewModel.refreshCitiesWeather() }) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = "بروزرسانی شهرها",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            if (citiesState.error != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = citiesState.error ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { viewModel.refreshCitiesWeather() }) {
+                            Text("تلاش مجدد")
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             if (favorites.isEmpty()) {
                 Text(
@@ -78,7 +129,7 @@ fun CitiesWeatherSheet(viewModel: MainViewModel, onDismiss: () -> Unit) {
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                     itemsIndexed(favorites) { _, cityItem ->
-                        val info = citiesState.firstOrNull {
+                        val info = citiesState.items.firstOrNull {
                             it.city.name == cityItem.name &&
                                 it.city.latitude == cityItem.latitude &&
                                 it.city.longitude == cityItem.longitude
@@ -88,6 +139,7 @@ fun CitiesWeatherSheet(viewModel: MainViewModel, onDismiss: () -> Unit) {
                             temp = info?.temp,
                             code = info?.code,
                             isDay = info?.isDay ?: true,
+                            loading = citiesState.loading && info == null,
                             onSelect = {
                                 viewModel.selectCity(cityItem)
                                 onDismiss()
@@ -97,7 +149,7 @@ fun CitiesWeatherSheet(viewModel: MainViewModel, onDismiss: () -> Unit) {
                     }
                 }
             }
-            Spacer(modifier = Modifier.padding(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
@@ -108,6 +160,7 @@ private fun CityWeatherRow(
     temp: Double?,
     code: Int?,
     isDay: Boolean,
+    loading: Boolean,
     onSelect: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -145,23 +198,33 @@ private fun CityWeatherRow(
                     )
                 }
             }
-            if (temp != null) {
-                val info = com.calendarweather.app.weather.WeatherCodes.info(code, isDay)
-                Icon(
-                    info.icon,
-                    contentDescription = null,
-                    tint = info.color,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = com.calendarweather.app.calendar.PersianDate.faTemp(temp),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            } else {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp))
+            when {
+                temp != null -> {
+                    val info = WeatherCodes.info(code, isDay)
+                    Icon(
+                        info.icon,
+                        contentDescription = info.text,
+                        tint = info.color,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = PersianDate.faTemp(temp),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                loading -> {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+                else -> {
+                    Text(
+                        text = "ناموجود",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             IconButton(onClick = onRemove) {
                 Icon(

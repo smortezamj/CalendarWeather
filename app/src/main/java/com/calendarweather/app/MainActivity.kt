@@ -3,6 +3,7 @@ package com.calendarweather.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -12,14 +13,18 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -33,8 +38,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,6 +51,7 @@ import androidx.work.WorkManager
 import com.calendarweather.app.data.SettingsStore
 import com.calendarweather.app.notify.ReminderWorker
 import com.calendarweather.app.notify.WeatherNotifyWorker
+import com.calendarweather.app.rakat.RakatCounterScreen
 import com.calendarweather.app.ui.AboutScreen
 import com.calendarweather.app.ui.CalendarScreen
 import com.calendarweather.app.ui.QiblaScreen
@@ -53,8 +61,8 @@ import com.calendarweather.app.ui.theme.CalendarWeatherTheme
 import java.util.concurrent.TimeUnit
 
 /**
- * اکتیویتی اصلی: چیدمان راست‌به‌چپ فارسی + نوار پایینی با پنج صفحه
- * تقویم، آب‌وهوا، قبله، درباره و تنظیمات
+ * Main activity hosting the Persian RTL shell with five bottom navigation tabs
+ * plus a full-screen Prayer Rakat Counter destination.
  */
 class MainActivity : ComponentActivity() {
 
@@ -63,17 +71,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
-        // یادآور دوره‌ای مناسبت‌های شخصی (هر ۲۴ ساعت)
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             ReminderWorker.WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<ReminderWorker>(24, TimeUnit.HOURS).build()
         )
 
-        // اعلان صبحگاهی آب‌وهوا (اگر در تنظیمات فعال باشد)
         if (SettingsStore(this).load().morningNotify) {
-            WeatherNotifyWorker.schedule(this)
+            WeatherNotifyWorker.schedule(this, forceUpdate = false)
         }
 
         setContent {
@@ -81,7 +88,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** درخواست مجوز اعلان روی اندروید ۱۳ به بالا — از صفحه تقویم فراخوانی می‌شود */
+    /** Requests notification permission on Android 13+ when enabling reminders. */
     fun requestNotificationPermission() {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -93,6 +100,7 @@ class MainActivity : ComponentActivity() {
 fun CalendarWeatherRoot() {
     val viewModel: MainViewModel = viewModel()
     val settings by viewModel.settings.collectAsState()
+    var showRakatCounter by remember { mutableStateOf(false) }
 
     CalendarWeatherTheme(
         darkTheme = when (settings.themeMode) {
@@ -107,16 +115,42 @@ fun CalendarWeatherRoot() {
             LocalLayoutDirection provides LayoutDirection.Rtl,
             LocalDensity provides Density(density.density, density.fontScale * settings.fontScale())
         ) {
-            MainApp(viewModel)
+            if (showRakatCounter) {
+                RakatCounterScreen(
+                    themeMode = settings.themeMode,
+                    onBack = { showRakatCounter = false }
+                )
+            } else {
+                MainApp(
+                    viewModel = viewModel,
+                    onOpenRakatCounter = { showRakatCounter = true }
+                )
+            }
         }
     }
 }
 
 @Composable
-fun MainApp(viewModel: MainViewModel) {
+fun MainApp(
+    viewModel: MainViewModel,
+    onOpenRakatCounter: () -> Unit
+) {
     var currentTab by remember { mutableStateOf(0) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        floatingActionButton = {
+            if (currentTab in 0..2) {
+                ExtendedFloatingActionButton(
+                    onClick = onOpenRakatCounter,
+                    icon = { Icon(Icons.Filled.Mosque, contentDescription = null) },
+                    text = { Text("رکعت‌شمار") },
+                    containerColor = Color(0xFF0F4D3A),
+                    contentColor = Color(0xFFFAF3E0),
+                    modifier = Modifier.testTag("open_rakat_counter_fab")
+                )
+            }
+        },
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
@@ -157,7 +191,6 @@ fun MainApp(viewModel: MainViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // انیمیشن نرم بین تب‌ها
             AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = {
@@ -170,8 +203,8 @@ fun MainApp(viewModel: MainViewModel) {
             ) { tab ->
                 when (tab) {
                     0 -> CalendarScreen(viewModel)
-                    1 -> WeatherScreen(viewModel)
-                    2 -> QiblaScreen(viewModel)
+                    1 -> WeatherScreen(viewModel, onOpenRakatCounter = onOpenRakatCounter)
+                    2 -> QiblaScreen(viewModel, onOpenRakatCounter = onOpenRakatCounter)
                     3 -> AboutScreen()
                     else -> SettingsScreen(viewModel)
                 }

@@ -69,7 +69,10 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WeatherScreen(viewModel: MainViewModel) {
+fun WeatherScreen(
+    viewModel: MainViewModel,
+    onOpenRakatCounter: () -> Unit = {}
+) {
     val state by viewModel.weather.collectAsState()
     val city by viewModel.city.collectAsState()
     val prayer by viewModel.prayer.collectAsState()
@@ -211,6 +214,39 @@ fun WeatherScreen(viewModel: MainViewModel) {
 
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
+                            if (state.error != null) {
+                                item {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.errorContainer
+                                        ),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${state.error} — آخرین اطلاعات ذخیره شده نمایش داده می‌شود",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(onClick = { viewModel.refreshWeather() }) {
+                                                Icon(
+                                                    Icons.Filled.Refresh,
+                                                    contentDescription = "تلاش مجدد",
+                                                    tint = MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             // هشدار وضعیت هوا
                             val alerts = WeatherAlerts.forForecast(daily)
                             if (alerts.isNotEmpty()) {
@@ -329,7 +365,12 @@ fun WeatherScreen(viewModel: MainViewModel) {
 
                             // اوقات شرعی و قبله
                             item {
-                                PrayerCard(state = prayer, cityName = city.name, qiblaDeg = qiblaDeg)
+                                PrayerCard(
+                                    state = prayer,
+                                    cityName = city.name,
+                                    qiblaDeg = qiblaDeg,
+                                    onOpenRakatCounter = onOpenRakatCounter
+                                )
                             }
 
                             // کیفیت هوا
@@ -434,7 +475,7 @@ fun WeatherScreen(viewModel: MainViewModel) {
                                                     code = d.weather_code.getOrNull(i),
                                                     maxT = d.temperature_2m_max.getOrNull(i),
                                                     minT = d.temperature_2m_min.getOrNull(i),
-                                                    rainProb = d.precipitation_probability_max.getOrNull(i)
+                                                    rainProb = d.precipitation_probability_max?.getOrNull(i)
                                                 )
                                                 if (i < d.time.size - 1) {
                                                     HorizontalDivider(
@@ -447,6 +488,8 @@ fun WeatherScreen(viewModel: MainViewModel) {
                                     }
                                 }
                             }
+
+                            item { Spacer(modifier = Modifier.height(76.dp)) }
                         }
                     }
                 }

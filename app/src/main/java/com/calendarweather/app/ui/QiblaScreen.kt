@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.view.Surface
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
@@ -28,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,6 +60,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.calendarweather.app.MainViewModel
 import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.weather.PrayerApiClient
@@ -75,7 +80,10 @@ import kotlin.math.sqrt
  * - روی گوشی‌های بدون سنسور قطب‌نما، فقط زاویه عددی قبله از شمال نشان داده می‌شود
  */
 @Composable
-fun QiblaScreen(viewModel: MainViewModel) {
+fun QiblaScreen(
+    viewModel: MainViewModel,
+    onOpenRakatCounter: () -> Unit = {}
+) {
     val city by viewModel.city.collectAsState()
     val qiblaDeg = remember(city.latitude, city.longitude) {
         PrayerApiClient.qiblaDirection(city.latitude, city.longitude)
@@ -83,7 +91,8 @@ fun QiblaScreen(viewModel: MainViewModel) {
     val distanceKm = remember(city.latitude, city.longitude) {
         distanceToKaabaKm(city.latitude, city.longitude)
     }
-    val heading = rememberCompassHeading()
+    val compassState = rememberCompassState()
+    val heading = compassState.heading
     val haptic = LocalHapticFeedback.current
 
     val diff = heading?.let { angleDiff(qiblaDeg.toFloat(), it) }
@@ -191,7 +200,36 @@ fun QiblaScreen(viewModel: MainViewModel) {
                         value = "${PersianDate.faNum(it.roundToInt())} درجه"
                     )
                 }
+                compassState.accuracyLabel?.let { label ->
+                    InfoRow(
+                        label = "دقت سنسور قطب‌نما",
+                        value = label
+                    )
+                }
             }
+        }
+
+        if (compassState.needsCalibration) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                )
+            ) {
+                Text(
+                    text = "دقت قطب‌نما پایین است؛ گوشی را چند بار به شکل عدد ۸ حرکت دهید تا کالیبره شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(14.dp)
+                )
+            }
+        }
+
+        OutlinedButton(
+            onClick = onOpenRakatCounter,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("ورود به رکعت‌شمار نماز")
         }
 
         // ---------- راهنمای استفاده ----------
@@ -227,6 +265,7 @@ fun QiblaScreen(viewModel: MainViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 8.dp)
         )
+        Spacer(modifier = Modifier.height(76.dp))
     }
 }
 
@@ -275,17 +314,36 @@ private fun distanceToKaabaKm(lat: Double, lng: Double): Int {
     return (r * 2 * atan2(sqrt(a), sqrt(1 - a))).roundToInt()
 }
 
+private data class CompassState(
+    val heading: Float? = null,
+    val accuracy: Int? = null
+) {
+    val needsCalibration: Boolean
+        get() = accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE ||
+            accuracy == SensorManager.SENSOR_STATUS_ACCURACY_LOW
+
+    val accuracyLabel: String?
+        get() = when (accuracy) {
+            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "بالا"
+            SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "متوسط"
+            SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "کم"
+            SensorManager.SENSOR_STATUS_UNRELIABLE -> "نامطمئن"
+            else -> null
+        }
+}
+
 /**
- * خواندن پیوسته جهت قطب‌نمای گوشی بر حسب درجه از شمال جغرافیایی
- * با سنسور Rotation Vector و در نبود آن، با ترکیب شتاب‌سنج و میدان مغناطیسی
- * اگر هیچ سنسوری نبود، null برمی‌گردد
+ * Reads device compass azimuth continuously while the screen is resumed.
+ * Uses Rotation Vector when available, falling back to accelerometer + magnetometer.
+ * Coordinate axes are remapped for holding the phone flat/horizontally in all display rotations.
  */
 @Composable
-private fun rememberCompassHeading(): Float? {
+private fun rememberCompassState(): CompassState {
     val context = LocalContext.current
-    var heading by remember { mutableStateOf<Float?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var state by remember { mutableStateOf(CompassState()) }
 
-    DisposableEffect(context) {
+    DisposableEffect(context, lifecycleOwner) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         if (sm == null) {
             onDispose { }
@@ -296,40 +354,48 @@ private fun rememberCompassHeading(): Float? {
 
             val gravity = FloatArray(3)
             val geomag = FloatArray(3)
-            val r = FloatArray(9)
+            val rotationMatrix = FloatArray(9)
             val remapped = FloatArray(9)
             val orientation = FloatArray(3)
             var haveAcc = false
             var haveMag = false
-            var lastRaw = 0f
+            var smoothedHeading: Float? = null
             var lastEmitted = 0f
 
-            fun emit(azimuthDeg: Double) {
-                // گرد کردن به یک درجه برای کاهش بروزرسانی‌های بی‌دلیل
-                val raw = Math.round(azimuthDeg).toFloat()
-                if (abs(angleDiff(raw, lastEmitted)) < 1f) return
-                lastEmitted = raw
-                // هموارسازی حول دایره تا سوزن نرم بچرخد
-                val delta = angleDiff(raw, lastRaw)
-                lastRaw = (lastRaw + delta * 0.3f + 360f) % 360f
-                heading = lastRaw
-            }
-
-            fun computeFrom(matrix: FloatArray) {
-                val rotation = try {
+            fun getDisplayRotation(): Int = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    context.display?.rotation ?: Surface.ROTATION_0
+                } else {
                     @Suppress("DEPRECATION")
                     (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
                         ?.defaultDisplay?.rotation ?: Surface.ROTATION_0
-                } catch (e: Exception) {
-                    Surface.ROTATION_0
                 }
-                val axisX: Int
-                val axisY: Int
-                when (rotation) {
-                    Surface.ROTATION_90 -> { axisX = SensorManager.AXIS_Y; axisY = SensorManager.AXIS_MINUS_X }
-                    Surface.ROTATION_180 -> { axisX = SensorManager.AXIS_MINUS_X; axisY = SensorManager.AXIS_MINUS_Z }
-                    Surface.ROTATION_270 -> { axisX = SensorManager.AXIS_MINUS_Y; axisY = SensorManager.AXIS_X }
-                    else -> { axisX = SensorManager.AXIS_X; axisY = SensorManager.AXIS_Z }
+            } catch (_: Exception) {
+                Surface.ROTATION_0
+            }
+
+            fun emit(azimuthDeg: Double) {
+                val raw = ((azimuthDeg % 360.0) + 360.0) % 360.0
+                val rawFloat = raw.toFloat()
+                if (smoothedHeading != null && abs(angleDiff(rawFloat, lastEmitted)) < 0.8f) return
+                lastEmitted = rawFloat
+                val current = smoothedHeading
+                val next = if (current == null) {
+                    rawFloat
+                } else {
+                    val delta = angleDiff(rawFloat, current)
+                    (current + delta * 0.22f + 360f) % 360f
+                }
+                smoothedHeading = next
+                state = state.copy(heading = next)
+            }
+
+            fun computeFrom(matrix: FloatArray) {
+                val (axisX, axisY) = when (getDisplayRotation()) {
+                    Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+                    Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+                    Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+                    else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
                 }
                 if (SensorManager.remapCoordinateSystem(matrix, axisX, axisY, remapped)) {
                     SensorManager.getOrientation(remapped, orientation)
@@ -339,9 +405,9 @@ private fun rememberCompassHeading(): Float? {
 
             fun combineFallback() {
                 if (haveAcc && haveMag &&
-                    SensorManager.getRotationMatrix(r, null, gravity, geomag)
+                    SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomag)
                 ) {
-                    computeFrom(r)
+                    computeFrom(rotationMatrix)
                 }
             }
 
@@ -349,8 +415,8 @@ private fun rememberCompassHeading(): Float? {
                 override fun onSensorChanged(event: SensorEvent) {
                     when (event.sensor.type) {
                         Sensor.TYPE_ROTATION_VECTOR -> {
-                            SensorManager.getRotationMatrixFromVector(r, event.values)
-                            computeFrom(r)
+                            SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                            computeFrom(rotationMatrix)
                         }
                         Sensor.TYPE_ACCELEROMETER -> {
                             System.arraycopy(event.values, 0, gravity, 0, 3)
@@ -365,19 +431,49 @@ private fun rememberCompassHeading(): Float? {
                     }
                 }
 
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                    state = state.copy(accuracy = accuracy)
+                }
             }
 
             val sensors: List<Sensor> =
                 if (rotationVector != null) listOf(rotationVector)
                 else listOfNotNull(accel, mag)
-            sensors.forEach { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME) }
 
-            onDispose { sensors.forEach { sm.unregisterListener(listener) } }
+            var registered = false
+            fun register() {
+                if (!registered && sensors.isNotEmpty()) {
+                    sensors.forEach { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
+                    registered = true
+                }
+            }
+
+            fun unregister() {
+                if (registered) {
+                    sm.unregisterListener(listener)
+                    registered = false
+                }
+            }
+
+            val lifecycleObserver = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> register()
+                    Lifecycle.Event.ON_PAUSE -> unregister()
+                    else -> Unit
+                }
+            }
+
+            register()
+            lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+                unregister()
+            }
         }
     }
 
-    return heading
+    return state
 }
 
 /**

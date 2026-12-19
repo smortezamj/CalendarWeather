@@ -1,16 +1,19 @@
 package com.calendarweather.app.widget
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.widget.RemoteViews
+import com.calendarweather.app.MainActivity
 import com.calendarweather.app.R
 import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.data.WeatherStore
 
 /**
- * ویجت بزرگ صفحه اصلی (۴×۲): تاریخ امروز + وضعیت هوا + پیش‌بینی ۴ روز آینده
+ * Large home-screen widget (4x2) displaying today's Persian date, current weather, and 4-day forecast.
  */
 class WeatherWidgetBig : AppWidgetProvider() {
 
@@ -27,6 +30,17 @@ class WeatherWidgetBig : AppWidgetProvider() {
             val summary = WeatherStore(context).load()
             val jdn = PersianDate.todayJdn()
             val views = RemoteViews(context.packageName, R.layout.widget_weather_big)
+
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                1002,
+                launchIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            views.setOnClickPendingIntent(R.id.widget_big_root, pendingIntent)
 
             views.setTextViewText(
                 R.id.tv_b_date,
@@ -46,26 +60,24 @@ class WeatherWidgetBig : AppWidgetProvider() {
                 views.setTextViewText(R.id.tv_b_temp, PersianDate.faTemp(summary.temp))
                 views.setTextViewText(R.id.tv_b_desc, summary.desc)
 
-                // پیش‌بینی ۴ روز بعد از امروز
                 val upcoming = summary.daily?.drop(1)?.take(4) ?: emptyList()
                 for (i in 0..3) {
                     val day = upcoming.getOrNull(i)
                     val dateStr = day?.date
-                    if (dateStr != null) {
-                        val p = dateStr.split("-")
-                        val d = PersianDate.gregorianToJdn(
-                            p.getOrNull(0)?.toIntOrNull() ?: 0,
-                            p.getOrNull(1)?.toIntOrNull() ?: 0,
-                            p.getOrNull(2)?.toIntOrNull() ?: 0
-                        )
+                    val parsed = dateStr?.split("-")
+                    val gy = parsed?.getOrNull(0)?.toIntOrNull()
+                    val gm = parsed?.getOrNull(1)?.toIntOrNull()
+                    val gd = parsed?.getOrNull(2)?.toIntOrNull()
+                    if (gy != null && gm != null && gd != null && gm in 1..12 && gd in 1..31) {
+                        val d = PersianDate.gregorianToJdn(gy, gm, gd)
                         val jal = PersianDate.jdnToJalali(d)
                         views.setTextViewText(
                             dayIds[i],
-                            "${PersianDate.weekdayName(d)} ${PersianDate.faNum(jal.d)} ${PersianDate.jalaliMonths[jal.m - 1]}"
+                            "${PersianDate.weekdayName(d)} ${PersianDate.faNum(jal.d)} ${PersianDate.jalaliMonths[(jal.m - 1).coerceIn(0, 11)]}"
                         )
                         views.setTextViewText(
                             rangeIds[i],
-                            "${PersianDate.faTemp(day?.max)} / ${PersianDate.faTemp(day?.min)}"
+                            "${PersianDate.faTemp(day.max)} / ${PersianDate.faTemp(day.min)}"
                         )
                     } else {
                         views.setTextViewText(dayIds[i], "")
@@ -76,7 +88,6 @@ class WeatherWidgetBig : AppWidgetProvider() {
             awm.updateAppWidget(ids, views)
         }
 
-        /** بروزرسانی همه ویجت‌های بزرگ — بعد از هر دریافت موفق هوا */
         fun pushAll(context: Context) {
             val awm = AppWidgetManager.getInstance(context)
             val ids = awm.getAppWidgetIds(ComponentName(context, WeatherWidgetBig::class.java))

@@ -40,6 +40,7 @@ object PrayerApiClient {
     val api: AladhanApi by lazy {
         Retrofit.Builder()
             .baseUrl("https://api.aladhan.com/")
+            .client(ApiClient.httpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(AladhanApi::class.java)

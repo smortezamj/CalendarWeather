@@ -12,26 +12,46 @@ android {
         applicationId = "com.calendarweather.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "2.3"
+        versionCode = 7
+        versionName = "2.4"
     }
 
+    val releaseStorePath = System.getenv("RELEASE_STORE_FILE")
+    val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+    val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
     signingConfigs {
-        create("release") {
-            // کلید امضای ثابت داخل مخزن: همه نسخه‌های جدید APK با همین یک کلید امضا می‌شوند
-            // تا به‌روزرسانی‌ها بدون حذف نسخه قبلی، مستقیم روی آن نصب شوند
-            storeFile = rootProject.file("keystore/app.keystore")
-            storePassword = "calendarweather"
-            keyAlias = "calendarweather"
-            keyPassword = "calendarweather"
+        if (hasReleaseSigning) {
+            create("release") {
+                // Signing credentials are supplied via environment variables / GitHub Actions Secrets.
+                storeFile = rootProject.file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
     buildTypes {
         release {
-            // امضا با کلید ثابت → آپدیت بدون نیاز به حذف نسخه قبل نصب می‌شود
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
 

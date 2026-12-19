@@ -5,17 +5,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.calendarweather.app.R
+import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.data.CityStore
 import com.calendarweather.app.data.SettingsStore
 import com.calendarweather.app.weather.ApiClient
@@ -25,7 +27,7 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
- * اعلان صبحگاهی آب‌وهوا: هر روز ساعت ۷ صبح خلاصه هوای امروز شهر انتخابی را اعلان می‌دهد
+ * Daily morning weather notification worker scheduled for 7:00 AM local time.
  */
 class WeatherNotifyWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
@@ -37,7 +39,9 @@ class WeatherNotifyWorker(context: Context, params: WorkerParameters) :
         val city = CityStore(applicationContext).loadCurrent()
         val response = runCatching {
             ApiClient.forecastApi.forecast(city.latitude, city.longitude)
-        }.getOrNull() ?: return Result.success()
+        }.getOrElse {
+            return if (runAttemptCount < 3) Result.retry() else Result.failure()
+        }
 
         val cur = response.current
         val isDay = (cur?.is_day ?: 1) == 1
@@ -46,10 +50,9 @@ class WeatherNotifyWorker(context: Context, params: WorkerParameters) :
         val maxT = response.daily?.temperature_2m_max?.getOrNull(0)
         val minT = response.daily?.temperature_2m_min?.getOrNull(0)
 
-        var text = "${info.text} — ${com.calendarweather.app.calendar.PersianDate.faTemp(t)}"
+        var text = "${info.text} — ${PersianDate.faTemp(t)}"
         if (maxT != null && minT != null) {
-            text += " (بیشینه ${com.calendarweather.app.calendar.PersianDate.faTemp(maxT)}" +
-                " / کمینه ${com.calendarweather.app.calendar.PersianDate.faTemp(minT)})"
+            text += " (بیشینه ${PersianDate.faTemp(maxT)} / کمینه ${PersianDate.faTemp(minT)})"
         }
         val alert = WeatherAlerts.forForecast(response.daily).firstOrNull()
         if (alert != null) {
@@ -79,11 +82,13 @@ class WeatherNotifyWorker(context: Context, params: WorkerParameters) :
         }
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
         val pi = PendingIntent.getActivity(
-            context, 1, launch,
+            context,
+            1,
+            launch,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -98,21 +103,29 @@ class WeatherNotifyWorker(context: Context, params: WorkerParameters) :
         const val WORK_NAME = "morningWeatherNotification"
         private const val NOTIFICATION_ID = 2001
 
-        /** زمان‌بندی روزانه برای ساعت ۷ صبح */
-        fun schedule(context: Context) {
+        /**
+         * Schedules daily weather notification for 7:00 AM.
+         * Pass forceUpdate = false on app startup to avoid unnecessarily resetting an active schedule.
+         */
+        fun schedule(context: Context, forceUpdate: Boolean = false) {
             val now = Calendar.getInstance()
-            val next = now.clone() as Calendar
-            next.set(Calendar.HOUR_OF_DAY, 7)
-            next.set(Calendar.MINUTE, 0)
-            next.set(Calendar.SECOND, 0)
-            next.set(Calendar.MILLISECOND, 0)
-            if (next.timeInMillis <= now.timeInMillis) next.add(Calendar.DAY_OF_YEAR, 1)
+            val next = (now.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, 7)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
             val request = PeriodicWorkRequestBuilder<WeatherNotifyWorker>(24, TimeUnit.HOURS)
                 .setInitialDelay(next.timeInMillis - now.timeInMillis, TimeUnit.MILLISECONDS)
+                .setConstraints(constraints)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                if (forceUpdate) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
                 request
             )
         }
