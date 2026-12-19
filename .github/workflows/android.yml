@@ -35,7 +35,7 @@ jobs:
       - name: ساخت APK نسخه Debug
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: ساخت APK نسخه Release (امضا با کلید Debug برای نصب مستقیم)
+      - name: ساخت APK نسخه Release (امضا با کلید ثابت مخزن)
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: کپی خروجی‌ها

@@ -58,7 +58,7 @@ object AboutInfo {
     const val SOCIAL_ID = "@smo_mousavi"
     const val TELEGRAM_URL = "https://t.me/smo_mousavi"
     const val INSTAGRAM_URL = "https://instagram.com/smo_mousavi"
-    const val VERSION_FA = "۲.۰"
+    const val VERSION_FA = "۲.۱"
 }
 
 /**

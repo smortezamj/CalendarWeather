@@ -12,16 +12,26 @@ android {
         applicationId = "com.calendarweather.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.0"
+        versionCode = 4
+        versionName = "2.1"
+    }
+
+    signingConfigs {
+        create("release") {
+            // کلید امضای ثابت داخل مخزن: همه نسخه‌های جدید APK با همین یک کلید امضا می‌شوند
+            // تا به‌روزرسانی‌ها بدون حذف نسخه قبلی، مستقیم روی آن نصب شوند
+            storeFile = rootProject.file("keystore/app.keystore")
+            storePassword = "calendarweather"
+            keyAlias = "calendarweather"
+            keyPassword = "calendarweather"
+        }
     }
 
     buildTypes {
         release {
-            // برای اینکه APK خروجی بدون ساخت کلید امضا، مستقیم روی گوشی نصب شود
-            // با کلید debug امضا می‌شود (فقط برای استفاده شخصی مناسب است)
+            // امضا با کلید ثابت → آپدیت بدون نیاز به حذف نسخه قبل نصب می‌شود
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
