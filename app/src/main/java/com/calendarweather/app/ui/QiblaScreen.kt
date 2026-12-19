@@ -389,6 +389,7 @@ private fun rememberCompassHeading(): Float? {
 private fun CompassDial(heading: Float?, qiblaAngle: Float, aligned: Boolean) {
     val textMeasurer = rememberTextMeasurer()
     val dialColor = MaterialTheme.colorScheme.primary
+    val fillColor = MaterialTheme.colorScheme.surfaceVariant
     val tickColor = MaterialTheme.colorScheme.onSurface
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val needleColor = Color(0xFFD32F2F)
@@ -405,7 +406,7 @@ private fun CompassDial(heading: Float?, qiblaAngle: Float, aligned: Boolean) {
 
         // حلقه اصلی؛ هنگام هم‌راستایی سبز می‌شود
         drawCircle(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            color = fillColor.copy(alpha = 0.45f),
             radius = radius - 4.dp.toPx(),
             center = center
         )
