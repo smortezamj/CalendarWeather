@@ -7,3 +7,6 @@ build/
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Local/release signing material must never be committed
+/keystore/*.keystore
