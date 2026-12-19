@@ -238,13 +238,21 @@ fun AirQualityCard(state: MainViewModel.AirState) {
 
 @Composable
 fun HourlyTempChart(temps: List<Double>, lineColor: Color) {
-    if (temps.size < 2) return
-    val minT = temps.min()
-    val maxT = temps.max()
+    HourlyLineChart(temps, lineColor)
+}
+
+/**
+ * نمودار خطی ساعتی عمومی: دما، باد یا رطوبت
+ */
+@Composable
+fun HourlyLineChart(values: List<Double>, lineColor: Color) {
+    if (values.size < 2) return
+    val minT = values.min()
+    val maxT = values.max()
 
     Column {
         Text(
-            text = "کمترین ${PersianDate.faTemp(minT)} — بیشترین ${PersianDate.faTemp(maxT)}",
+            text = "کمترین ${PersianDate.faDecimal(minT, 1)} — بیشترین ${PersianDate.faDecimal(maxT, 1)}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -262,8 +270,8 @@ fun HourlyTempChart(temps: List<Double>, lineColor: Color) {
                     val range = (maxT - minT).takeIf { it > 0.01 } ?: 1.0
                     val padV = size.height * 0.14f
                     val usable = size.height - 2 * padV
-                    val stepX = size.width / (temps.size - 1)
-                    val pts = temps.mapIndexed { i, t ->
+                    val stepX = size.width / (values.size - 1)
+                    val pts = values.mapIndexed { i, t ->
                         Offset(
                             i * stepX,
                             (padV + usable * (1f - ((t - minT) / range).toFloat())).toFloat()

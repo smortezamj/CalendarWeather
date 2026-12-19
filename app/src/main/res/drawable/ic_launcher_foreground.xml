@@ -1,63 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- پیش‌زمینه آیکون: تقویم + خورشید -->
+<!-- پیش‌زمینه آیکون جدید: تقویم + خورشید + ابر -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- خورشید (بالا سمت چپ) -->
+    <!-- پرتوهای خورشید -->
     <path
-        android:fillColor="#FFC107"
-        android:pathData="M32,23 a9,9 0 1,0 0.001,0 z" />
+        android:fillColor="#FFD54F"
+        android:pathData="M34.5,20 h3 v5 h-3 z" />
     <path
-        android:fillColor="#FFC107"
-        android:pathData="M31,13 h2 v5 h-2 z" />
+        android:fillColor="#FFD54F"
+        android:pathData="M22,30.5 h5 v3 h-5 z" />
     <path
-        android:fillColor="#FFC107"
-        android:pathData="M31,37 h2 v5 h-2 z" />
+        android:fillColor="#FFD54F"
+        android:pathData="M45,30.5 h5 v3 h-5 z" />
+
+    <!-- خورشید -->
     <path
-        android:fillColor="#FFC107"
-        android:pathData="M22,27 h5 v2 h-5 z" />
-    <path
-        android:fillColor="#FFC107"
-        android:pathData="M37,27 h5 v2 h-5 z" />
+        android:fillColor="#FFD54F"
+        android:pathData="M36,23 a8.5,8.5 0 1,0 0.001,0 z" />
 
     <!-- میله‌های نگه‌دارنده تقویم -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M40,38 h5 v12 h-5 z" />
+        android:pathData="M38,33 h5 v11 h-5 z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M63,38 h5 v12 h-5 z" />
+        android:pathData="M67,33 h5 v11 h-5 z" />
 
     <!-- بدنه تقویم -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M33,42 h42 a4,4 0 0 1 4,4 v32 a4,4 0 0 1 -4,4 h-42 a4,4 0 0 1 -4,-4 v-32 a4,4 0 0 1 4,-4 z" />
+        android:pathData="M30,40 h50 a5,5 0 0 1 5,5 v30 a5,5 0 0 1 -5,5 h-50 a5,5 0 0 1 -5,-5 v-30 a5,5 0 0 1 5,-5 z" />
 
     <!-- نوار بالای تقویم -->
     <path
         android:fillColor="#E53935"
-        android:pathData="M33,42 h42 a4,4 0 0 1 4,4 v8 h-50 v-8 a4,4 0 0 1 4,-4 z" />
+        android:pathData="M30,40 h50 a5,5 0 0 1 5,5 v7 h-60 v-7 a5,5 0 0 1 5,-5 z" />
 
     <!-- نقطه‌های روزها -->
     <path
         android:fillColor="#90CAF9"
-        android:pathData="M36,60 h6 v6 h-6 z" />
+        android:pathData="M33,58 h7 v7 h-7 z" />
     <path
         android:fillColor="#90CAF9"
-        android:pathData="M47,60 h6 v6 h-6 z" />
+        android:pathData="M45,58 h7 v7 h-7 z" />
     <path
         android:fillColor="#90CAF9"
-        android:pathData="M58,60 h6 v6 h-6 z" />
+        android:pathData="M57,58 h7 v7 h-7 z" />
     <path
         android:fillColor="#90CAF9"
-        android:pathData="M36,71 h6 v6 h-6 z" />
+        android:pathData="M33,68 h7 v7 h-7 z" />
     <path
-        android:fillColor="#90CAF9"
-        android:pathData="M47,71 h6 v6 h-6 z" />
+        android:fillColor="#FFD54F"
+        android:pathData="M45,68 h7 v7 h-7 z" />
+
+    <!-- ابر -->
     <path
-        android:fillColor="#FFC107"
-        android:pathData="M58,71 h6 v6 h-6 z" />
+        android:fillColor="#CFD8DC"
+        android:pathData="M67,58 a7,7 0 1,0 0.001,0 z" />
+    <path
+        android:fillColor="#CFD8DC"
+        android:pathData="M76,56 a9,9 0 1,0 0.001,0 z" />
+    <path
+        android:fillColor="#CFD8DC"
+        android:pathData="M83,60 a6.5,6.5 0 1,0 0.001,0 z" />
+    <path
+        android:fillColor="#CFD8DC"
+        android:pathData="M61,66 h22 a5.5,5.5 0 0 1 5.5,5.5 v0 a5.5,5.5 0 0 1 -5.5,5.5 h-22 a5.5,5.5 0 0 1 -5.5,-5.5 v0 a5.5,5.5 0 0 1 5.5,-5.5 z" />
+
+    <!-- قطره‌های باران -->
+    <path
+        android:fillColor="#4FC3F7"
+        android:pathData="M68,80 a2,3 0 1,0 0.001,0 z" />
+    <path
+        android:fillColor="#4FC3F7"
+        android:pathData="M76,80 a2,3 0 1,0 0.001,0 z" />
 </vector>

@@ -37,7 +37,9 @@ data class CurrentBlock(
 data class HourlyBlock(
     val time: List<String> = emptyList(),
     val temperature_2m: List<Double> = emptyList(),
-    val weather_code: List<Int> = emptyList()
+    val weather_code: List<Int> = emptyList(),
+    val wind_speed_10m: List<Double> = emptyList(),
+    val relative_humidity_2m: List<Double> = emptyList()
 )
 
 data class DailyBlock(
@@ -48,7 +50,9 @@ data class DailyBlock(
     val sunrise: List<String> = emptyList(),
     val sunset: List<String> = emptyList(),
     val uv_index_max: List<Double?> = emptyList(),
-    val precipitation_probability_max: List<Int?> = emptyList()
+    val precipitation_probability_max: List<Int?> = emptyList(),
+    val precipitation_sum: List<Double?> = emptyList(),
+    val wind_speed_10m_max: List<Double?> = emptyList()
 )
 
 data class ForecastResponse(
@@ -75,13 +79,24 @@ interface OpenMeteoApi {
         @Query("current") current: String =
             "temperature_2m,apparent_temperature,relative_humidity_2m,is_day," +
                 "precipitation,weather_code,wind_speed_10m,wind_direction_10m",
-        @Query("hourly") hourly: String = "temperature_2m,weather_code",
+        @Query("hourly") hourly: String =
+            "temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m",
         @Query("daily") daily: String =
             "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset," +
-                "uv_index_max,precipitation_probability_max",
+                "uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max",
         @Query("timezone") timezone: String = "auto",
         @Query("forecast_days") days: Int = 7
     ): ForecastResponse
+
+    /** وضعیت فعلی چند شهر همزمان (ویژگی چند شهره Open-Meteo) */
+    @GET("v1/forecast")
+    suspend fun forecastMulti(
+        @Query("latitude") latitude: String,
+        @Query("longitude") longitude: String,
+        @Query("current") current: String = "temperature_2m,weather_code,is_day",
+        @Query("timezone") timezone: String = "auto",
+        @Query("forecast_days") days: Int = 1
+    ): List<ForecastResponse>
 }
 
 object ApiClient {

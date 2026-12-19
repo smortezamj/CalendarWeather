@@ -1,6 +1,7 @@
 package com.calendarweather.app
 
 import android.app.Application
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.calendarweather.app.calendar.PersianDate
@@ -12,6 +13,8 @@ import com.calendarweather.app.data.PersonalEventStore
 import com.calendarweather.app.data.SettingsStore
 import com.calendarweather.app.data.WeatherStore
 import com.calendarweather.app.data.WeatherSummary
+import com.calendarweather.app.data.WidgetDay
+import com.calendarweather.app.notify.WeatherNotifyWorker
 import com.calendarweather.app.weather.AirClient
 import com.calendarweather.app.weather.AirCurrent
 import com.calendarweather.app.weather.ApiClient
@@ -20,7 +23,9 @@ import com.calendarweather.app.weather.GeoResult
 import com.calendarweather.app.weather.PrayerApiClient
 import com.calendarweather.app.weather.Timings
 import com.calendarweather.app.weather.WeatherCodes
+import com.calendarweather.app.widget.WeatherWidgetBig
 import com.calendarweather.app.widget.WeatherWidgetProvider
+import com.google.gson.Gson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -83,6 +88,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _settings = MutableStateFlow(settingsStore.load())
     val settings: StateFlow<AppSettings> = _settings
 
+    /** وضعیت فعلی هوا در همه شهرهای علاقه‌مندی */
+    data class CityWeatherInfo(
+        val city: City,
+        val temp: Double?,
+        val code: Int?,
+        val isDay: Boolean
+    )
+
+    private val _citiesWeather = MutableStateFlow<List<CityWeatherInfo>>(emptyList())
+    val citiesWeather: StateFlow<List<CityWeatherInfo>> = _citiesWeather
+
+    private val gson = Gson()
+
     init {
         refreshWeather()
     }
@@ -101,19 +119,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ApiClient.forecastApi.forecast(current.latitude, current.longitude)
             }.onSuccess { response ->
                 _weather.value = WeatherState(data = response)
-                // ذخیره خلاصه هوا برای ویجت + بروزرسانی ویجت‌ها
+                // ذخیره خلاصه هوا برای ویجت‌ها + بروزرسانی ویجت‌ها
                 val cur = response.current
                 val info = WeatherCodes.info(cur?.weather_code, (cur?.is_day ?: 1) == 1)
+                val daily = response.daily
                 weatherStore.save(
                     WeatherSummary(
                         city = current.name,
                         temp = cur?.temperature_2m,
                         desc = info.text,
-                        max = response.daily?.temperature_2m_max?.getOrNull(0),
-                        min = response.daily?.temperature_2m_min?.getOrNull(0)
+                        max = daily?.temperature_2m_max?.getOrNull(0),
+                        min = daily?.temperature_2m_min?.getOrNull(0),
+                        code = cur?.weather_code,
+                        isDay = cur?.is_day,
+                        daily = daily?.time?.take(5)?.mapIndexed { i, date ->
+                            WidgetDay(
+                                date = date,
+                                code = daily.weather_code.getOrNull(i),
+                                max = daily.temperature_2m_max.getOrNull(i),
+                                min = daily.temperature_2m_min.getOrNull(i)
+                            )
+                        }
                     )
                 )
                 WeatherWidgetProvider.pushAll(getApplication())
+                WeatherWidgetBig.pushAll(getApplication())
             }.onFailure { e ->
                 _weather.value = WeatherState(error = errorText(e))
             }
@@ -192,6 +222,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.name == c.name && it.latitude == c.latitude && it.longitude == c.longitude
         }
 
+    /** دریافت وضعیت فعلی همه شهرهای علاقه‌مندی در یک درخواست */
+    fun refreshCitiesWeather() {
+        val favs = _favorites.value
+        if (favs.isEmpty()) {
+            _citiesWeather.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                ApiClient.forecastApi.forecastMulti(
+                    latitude = favs.joinToString(",") { it.latitude.toString() },
+                    longitude = favs.joinToString(",") { it.longitude.toString() }
+                )
+            }.onSuccess { list ->
+                _citiesWeather.value = list.mapIndexedNotNull { i, r ->
+                    favs.getOrNull(i)?.let { c ->
+                        CityWeatherInfo(
+                            city = c,
+                            temp = r.current?.temperature_2m,
+                            code = r.current?.weather_code,
+                            isDay = (r.current?.is_day ?: 1) == 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // ---------- مناسبت‌های شخصی ----------
 
     fun addPersonalEvent(title: String, month: Int, day: Int, remind: Boolean) {
@@ -204,6 +262,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removePersonalEvent(id: String) {
         _personalEvents.value = _personalEvents.value.filter { it.id != id }
         eventStore.save(_personalEvents.value)
+    }
+
+    /** خروجی رویدادها به فایل (پشتیبان‌گیری) */
+    fun exportEvents(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        runCatching {
+            app.contentResolver.openOutputStream(uri)?.use { os ->
+                os.write(gson.toJson(_personalEvents.value).toByteArray(Charsets.UTF_8))
+            }
+            Toast.makeText(app, "پشتیبان‌گیری رویدادها انجام شد", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(app, "ذخیره فایل ناموفق بود", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** بازیابی رویدادها از فایل پشتیبان */
+    fun importEvents(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        runCatching {
+            val json = app.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().toString(Charsets.UTF_8)
+            } ?: ""
+            val imported = gson.fromJson(json, Array<PersonalEvent>::class.java).toList()
+            val existing = _personalEvents.value
+            val merged = existing + imported.filter { new ->
+                existing.none { it.id == new.id }
+            }
+            _personalEvents.value = merged
+            eventStore.save(merged)
+            Toast.makeText(app, "${PersianDate.faNum(imported.size)} رویداد بازیابی شد", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(app, "خواندن فایل پشتیبان ناموفق بود", Toast.LENGTH_SHORT).show()
+        }
     }
 
     // ---------- تنظیمات ----------
@@ -221,6 +312,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFontIndex(index: Int) {
         _settings.value = _settings.value.copy(fontIndex = index)
         settingsStore.save(_settings.value)
+    }
+
+    /** فعال/غیرفعال کردن اعلان صبحگاهی آب‌وهوا */
+    fun setMorningNotify(on: Boolean) {
+        _settings.value = _settings.value.copy(morningNotify = on)
+        settingsStore.save(_settings.value)
+        if (on) {
+            WeatherNotifyWorker.schedule(getApplication())
+        } else {
+            WeatherNotifyWorker.cancel(getApplication())
+        }
     }
 
     private fun errorText(e: Throwable): String = when (e) {

@@ -4,15 +4,27 @@ import android.content.Context
 import com.google.gson.Gson
 
 /**
- * خلاصه آخرین وضعیت هوا برای نمایش در ویجت صفحه اصلی
+ * خلاصه آخرین وضعیت هوا برای نمایش در ویجت‌های صفحه اصلی
  * (ویجت بدون باز کردن برنامه از این حافظه می‌خواند)
  */
+
+/** خلاصه یک روز برای ویجت بزرگ (پیش‌بینی چند روز آینده) */
+data class WidgetDay(
+    val date: String? = null,
+    val code: Int? = null,
+    val max: Double? = null,
+    val min: Double? = null
+)
+
 data class WeatherSummary(
     val city: String = "",
     val temp: Double? = null,
     val desc: String = "",
     val max: Double? = null,
-    val min: Double? = null
+    val min: Double? = null,
+    val code: Int? = null,
+    val isDay: Int? = null,
+    val daily: List<WidgetDay>? = null
 )
 
 class WeatherStore(context: Context) {

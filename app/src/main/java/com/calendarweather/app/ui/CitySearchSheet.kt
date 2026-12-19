@@ -1,5 +1,8 @@
 package com.calendarweather.app.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -24,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,16 +40,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.calendarweather.app.MainViewModel
 import com.calendarweather.app.data.City
+import com.calendarweather.app.data.LocationHelper
 import com.calendarweather.app.weather.GeoResult
 import kotlinx.coroutines.delay
 
 /**
- * برگه پایینی جستجوی شهر: جستجو در هزاران شهر جهان،
+ * برگه پایینی جستجوی شهر: جستجو در هزاران شهر جهان، تشخیص موقعیت با GPS،
  * انتخاب شهر و مدیریت شهرهای علاقه‌مندی.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,6 +61,31 @@ fun CitySearchSheet(viewModel: MainViewModel, onDismiss: () -> Unit) {
     val results by viewModel.searchResults.collectAsState()
     val favorites by viewModel.favorites.collectAsState()
     val searching by viewModel.searching.collectAsState()
+    val context = LocalContext.current
+    var locating by remember { mutableStateOf(false) }
+
+    val locationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.any { it }) {
+            locating = true
+            LocationHelper.fetchCity(context) { found ->
+                locating = false
+                if (found != null) {
+                    viewModel.selectCity(found)
+                    onDismiss()
+                } else {
+                    Toast.makeText(
+                        context,
+                        "موقعیت پیدا نشد؛ موقعیت‌یاب گوشی را روشن کنید و دوباره تلاش کنید",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        } else {
+            Toast.makeText(context, "برای تشخیص خودکار شهر، مجوز موقعیت را بدهید", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(query) {
         if (query.length >= 2) {
@@ -75,6 +107,31 @@ fun CitySearchSheet(viewModel: MainViewModel, onDismiss: () -> Unit) {
             )
 
             Spacer(modifier = Modifier.padding(4.dp))
+
+            // تشخیص خودکار شهر با موقعیت گوشی
+            OutlinedButton(
+                onClick = {
+                    locationPermission.launch(
+                        arrayOf(
+                            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                            android.Manifest.permission.ACCESS_FINE_LOCATION
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (locating) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                } else {
+                    Icon(
+                        Icons.Filled.MyLocation,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("موقعیت من (تشخیص خودکار شهر)")
+            }
 
             OutlinedTextField(
                 value = query,

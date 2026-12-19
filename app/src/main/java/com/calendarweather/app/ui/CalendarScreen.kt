@@ -79,6 +79,7 @@ fun CalendarScreen(viewModel: MainViewModel) {
     var selectedJdn by remember { mutableStateOf(todayJdn) }
     var showYearView by remember { mutableStateOf(false) }
     var showEventDialog by remember { mutableStateOf(false) }
+    var showJumpDialog by remember { mutableStateOf(false) }
 
     val personalEvents by viewModel.personalEvents.collectAsState()
     val context = LocalContext.current
@@ -109,6 +110,13 @@ fun CalendarScreen(viewModel: MainViewModel) {
                         Icon(
                             Icons.Filled.CalendarMonth,
                             contentDescription = "نمایش سالانه",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(onClick = { showJumpDialog = true }) {
+                        Icon(
+                            Icons.Filled.Event,
+                            contentDescription = "پرش به تاریخ",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -261,6 +269,20 @@ fun CalendarScreen(viewModel: MainViewModel) {
                 showYearView = false
             },
             onDismiss = { showYearView = false }
+        )
+    }
+
+    // ---------- گفتگوی پرش به تاریخ ----------
+    if (showJumpDialog) {
+        DateJumpDialog(
+            onPick = { jdn ->
+                val j = PersianDate.jdnToJalali(jdn)
+                viewYear = j.y
+                viewMonth = j.m
+                selectedJdn = jdn
+                showJumpDialog = false
+            },
+            onDismiss = { showJumpDialog = false }
         )
     }
 

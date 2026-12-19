@@ -4,6 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,7 +40,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.calendarweather.app.data.SettingsStore
 import com.calendarweather.app.notify.ReminderWorker
+import com.calendarweather.app.notify.WeatherNotifyWorker
 import com.calendarweather.app.ui.AboutScreen
 import com.calendarweather.app.ui.CalendarScreen
 import com.calendarweather.app.ui.SettingsScreen
@@ -60,6 +68,11 @@ class MainActivity : ComponentActivity() {
             ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<ReminderWorker>(24, TimeUnit.HOURS).build()
         )
+
+        // اعلان صبحگاهی آب‌وهوا (اگر در تنظیمات فعال باشد)
+        if (SettingsStore(this).load().morningNotify) {
+            WeatherNotifyWorker.schedule(this)
+        }
 
         setContent {
             CalendarWeatherRoot()
@@ -136,11 +149,23 @@ fun MainApp(viewModel: MainViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (currentTab) {
-                0 -> CalendarScreen(viewModel)
-                1 -> WeatherScreen(viewModel)
-                2 -> AboutScreen()
-                else -> SettingsScreen(viewModel)
+            // انیمیشن نرم بین تب‌ها
+            AnimatedContent(
+                targetState = currentTab,
+                transitionSpec = {
+                    (
+                        fadeIn(animationSpec = tween(220)) +
+                            slideInHorizontally(animationSpec = tween(220)) { it / 24 }
+                        ).togetherWith(fadeOut(animationSpec = tween(140)))
+                },
+                label = "tabContent"
+            ) { tab ->
+                when (tab) {
+                    0 -> CalendarScreen(viewModel)
+                    1 -> WeatherScreen(viewModel)
+                    2 -> AboutScreen()
+                    else -> SettingsScreen(viewModel)
+                }
             }
         }
     }
