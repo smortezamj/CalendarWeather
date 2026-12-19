@@ -3,11 +3,14 @@ package com.calendarweather.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
@@ -17,74 +20,127 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.calendarweather.app.notify.ReminderWorker
 import com.calendarweather.app.ui.AboutScreen
 import com.calendarweather.app.ui.CalendarScreen
+import com.calendarweather.app.ui.SettingsScreen
 import com.calendarweather.app.ui.WeatherScreen
 import com.calendarweather.app.ui.theme.CalendarWeatherTheme
+import java.util.concurrent.TimeUnit
 
 /**
- * اکتیویتی اصلی: چیدمان راست‌به‌چپ فارسی + نوار پایینی با سه صفحه تقویم، آب‌وهوا و درباره
+ * اکتیویتی اصلی: چیدمان راست‌به‌چپ فارسی + نوار پایینی با چهار صفحه
+ * تقویم، آب‌وهوا، درباره و تنظیمات
  */
 class MainActivity : ComponentActivity() {
 
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // یادآور دوره‌ای مناسبت‌های شخصی (هر ۲۴ ساعت)
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            ReminderWorker.WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<ReminderWorker>(24, TimeUnit.HOURS).build()
+        )
+
         setContent {
-            CalendarWeatherTheme {
-                MainApp()
-            }
+            CalendarWeatherRoot()
+        }
+    }
+
+    /** درخواست مجوز اعلان روی اندروید ۱۳ به بالا — از صفحه تقویم فراخوانی می‌شود */
+    fun requestNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }
 
 @Composable
-fun MainApp() {
+fun CalendarWeatherRoot() {
     val viewModel: MainViewModel = viewModel()
+    val settings by viewModel.settings.collectAsState()
+
+    CalendarWeatherTheme(
+        darkTheme = when (settings.themeMode) {
+            1 -> false
+            2 -> true
+            else -> isSystemInDarkTheme()
+        },
+        accentIndex = settings.accent
+    ) {
+        val density = LocalDensity.current
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalDensity provides Density(density.density, density.fontScale * settings.fontScale())
+        ) {
+            MainApp(viewModel)
+        }
+    }
+}
+
+@Composable
+fun MainApp(viewModel: MainViewModel) {
     var currentTab by remember { mutableStateOf(0) }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Scaffold(
-            bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = currentTab == 0,
-                        onClick = { currentTab = 0 },
-                        icon = { Icon(Icons.Filled.Today, contentDescription = null) },
-                        label = { Text("تقویم") }
-                    )
-                    NavigationBarItem(
-                        selected = currentTab == 1,
-                        onClick = { currentTab = 1 },
-                        icon = { Icon(Icons.Filled.WbSunny, contentDescription = null) },
-                        label = { Text("آب‌وهوا") }
-                    )
-                    NavigationBarItem(
-                        selected = currentTab == 2,
-                        onClick = { currentTab = 2 },
-                        icon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                        label = { Text("درباره") }
-                    )
-                }
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = currentTab == 0,
+                    onClick = { currentTab = 0 },
+                    icon = { Icon(Icons.Filled.Today, contentDescription = null) },
+                    label = { Text("تقویم") }
+                )
+                NavigationBarItem(
+                    selected = currentTab == 1,
+                    onClick = { currentTab = 1 },
+                    icon = { Icon(Icons.Filled.WbSunny, contentDescription = null) },
+                    label = { Text("آب‌وهوا") }
+                )
+                NavigationBarItem(
+                    selected = currentTab == 2,
+                    onClick = { currentTab = 2 },
+                    icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                    label = { Text("درباره") }
+                )
+                NavigationBarItem(
+                    selected = currentTab == 3,
+                    onClick = { currentTab = 3 },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                    label = { Text("تنظیمات") }
+                )
             }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                when (currentTab) {
-                    0 -> CalendarScreen()
-                    1 -> WeatherScreen(viewModel)
-                    else -> AboutScreen()
-                }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (currentTab) {
+                0 -> CalendarScreen(viewModel)
+                1 -> WeatherScreen(viewModel)
+                2 -> AboutScreen()
+                else -> SettingsScreen(viewModel)
             }
         }
     }

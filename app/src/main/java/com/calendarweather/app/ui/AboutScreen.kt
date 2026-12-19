@@ -58,7 +58,7 @@ object AboutInfo {
     const val SOCIAL_ID = "@smo_mousavi"
     const val TELEGRAM_URL = "https://t.me/smo_mousavi"
     const val INSTAGRAM_URL = "https://instagram.com/smo_mousavi"
-    const val VERSION_FA = "۱.۱"
+    const val VERSION_FA = "۲.۰"
 }
 
 /**
@@ -266,10 +266,15 @@ fun AboutScreen() {
                 Spacer(modifier = Modifier.height(8.dp))
                 listOf(
                     "تقویم شمسی با نمایش هم‌زمان تاریخ میلادی و قمری",
-                    "مناسبت‌ها و تعطیلات رسمی ایران",
+                    "فاز ماه و منزل ماه در هر روز + نمای سالانه",
+                    "مناسبت‌های رسمی ایران و مناسبت‌های شخصی با یادآور",
+                    "اوقات شرعی و جهت قبله برای شهر انتخابی",
                     "پیش‌بینی آب‌وهوای ساعتی و ۷ روزه از سرویس رایگان Open-Meteo",
+                    "کیفیت هوا (شاخص AQI) و نمودار دمای ساعتی",
+                    "ویجت صفحه اصلی گوشی",
+                    "اشتراک‌گذاری تاریخ و ثبت رویداد در تقویم گوشی",
                     "جستجوی شهرهای جهان و مدیریت شهرهای علاقه‌مندی",
-                    "تم تیره و روشن خودکار + اعداد و چیدمان کاملاً فارسی"
+                    "تم تیره/روشن، رنگ‌بندی دلخواه و اندازه متن قابل تنظیم"
                 ).forEach { line ->
                     Text(
                         text = "• $line",

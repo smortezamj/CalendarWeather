@@ -1,5 +1,9 @@
 package com.calendarweather.app.ui
 
+import android.content.Context
+import android.content.Intent
+import android.provider.CalendarContract
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,18 +22,29 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,25 +53,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.calendarweather.app.MainViewModel
+import com.calendarweather.app.MainActivity
 import com.calendarweather.app.calendar.EventsRepo
+import com.calendarweather.app.calendar.MoonInfo
 import com.calendarweather.app.calendar.PersianDate
+import com.calendarweather.app.data.PersonalEvent
 
 /**
- * صفحه تقویم: کارت امروز، تقویم ماهانه شمسی با تعطیلات و مناسبت‌ها،
- * و نمایش هم‌زمان تاریخ میلادی و قمری برای روز انتخاب‌شده.
+ * صفحه تقویم: کارت امروز، تقویم ماهانه شمسی با تعطیلات و مناسبت‌ها (رسمی + شخصی)،
+ * نمایش میلادی و قمری، فاز ماه، نمای سالانه، اشتراک‌گذاری و ثبت در تقویم گوشی
  */
 @Composable
-fun CalendarScreen() {
+fun CalendarScreen(viewModel: MainViewModel) {
     val todayJdn = remember { PersianDate.todayJdn() }
     val todayJalali = remember { PersianDate.jdnToJalali(todayJdn) }
 
     var viewYear by remember { mutableStateOf(todayJalali.y) }
     var viewMonth by remember { mutableStateOf(todayJalali.m) }
     var selectedJdn by remember { mutableStateOf(todayJdn) }
+    var showYearView by remember { mutableStateOf(false) }
+    var showEventDialog by remember { mutableStateOf(false) }
+
+    val personalEvents by viewModel.personalEvents.collectAsState()
+    val context = LocalContext.current
 
     val errorColor = MaterialTheme.colorScheme.error
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -68,7 +93,7 @@ fun CalendarScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        TodayCard(todayJdn = todayJdn)
+        TodayCard(todayJdn = todayJdn, personalEvents = personalEvents)
 
         // ناوبری ماه
         Card(
@@ -80,6 +105,13 @@ fun CalendarScreen() {
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(onClick = { showYearView = true }) {
+                        Icon(
+                            Icons.Filled.CalendarMonth,
+                            contentDescription = "نمایش سالانه",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     IconButton(onClick = {
                         if (viewMonth == 12) {
                             viewMonth = 1
@@ -153,7 +185,10 @@ fun CalendarScreen() {
                                     val jdn = firstJdn + day - 1
                                     val jalali = PersianDate.jdnToJalali(jdn)
                                     val hijri = PersianDate.jdnToHijri(jdn)
-                                    val hasHoliday = EventsRepo.isHoliday(jalali, hijri)
+                                    val hasRepoEvent = EventsRepo.isHoliday(jalali, hijri)
+                                    val hasPersonal = personalEvents.any {
+                                        it.month == jalali.m && it.day == jalali.d
+                                    }
                                     val isToday = jdn == todayJdn
                                     val isSelected = jdn == selectedJdn
 
@@ -185,22 +220,16 @@ fun CalendarScreen() {
                                                 color = when {
                                                     isToday -> MaterialTheme.colorScheme.onPrimary
                                                     isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-                                                    colIndex == 6 || hasHoliday -> errorColor
+                                                    colIndex == 6 || hasRepoEvent -> errorColor
                                                     else -> MaterialTheme.colorScheme.onSurface
                                                 }
                                             )
                                         }
-                                        // نقطه کوچک زیر روزهایی که مناسبت دارند
-                                        if (hasHoliday) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(top = 2.dp)
-                                                    .size(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(errorColor)
-                                            )
-                                        } else {
-                                            Spacer(modifier = Modifier.size(4.dp))
+                                        // نقطه مناسبت: قرمز=رسمی، طلایی=شخصی
+                                        when {
+                                            hasRepoEvent -> Dot(color = errorColor)
+                                            hasPersonal -> Dot(color = MaterialTheme.colorScheme.tertiary)
+                                            else -> Spacer(modifier = Modifier.size(4.dp))
                                         }
                                     }
                                 }
@@ -211,17 +240,101 @@ fun CalendarScreen() {
             }
         }
 
-        SelectedDayCard(selectedJdn = selectedJdn)
+        SelectedDayCard(
+            selectedJdn = selectedJdn,
+            personalEvents = personalEvents,
+            onAddPersonalEvent = { showEventDialog = true },
+            onRemovePersonalEvent = { viewModel.removePersonalEvent(it) }
+        )
+    }
+
+    // ---------- نمای سالانه ----------
+    if (showYearView) {
+        YearViewSheet(
+            year = viewYear,
+            todayJdn = todayJdn,
+            onPick = { jdn ->
+                val j = PersianDate.jdnToJalali(jdn)
+                viewYear = j.y
+                viewMonth = j.m
+                selectedJdn = jdn
+                showYearView = false
+            },
+            onDismiss = { showYearView = false }
+        )
+    }
+
+    // ---------- گفتگوی افزودن مناسبت شخصی ----------
+    if (showEventDialog) {
+        var eventTitle by remember { mutableStateOf("") }
+        var eventRemind by remember { mutableStateOf(true) }
+        val dialogJalali = PersianDate.jdnToJalali(selectedJdn)
+        AlertDialog(
+            onDismissRequest = { showEventDialog = false },
+            title = { Text("افزودن مناسبت شخصی") },
+            text = {
+                Column {
+                    Text(
+                        text = "تاریخ: ${PersianDate.faJalali(dialogJalali)} — هر سال تکرار می‌شود",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = eventTitle,
+                        onValueChange = { eventTitle = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("مثلاً تولد دوستم") },
+                        singleLine = true
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = eventRemind, onCheckedChange = { eventRemind = it })
+                        Text(
+                            text = "یادآوری با اعلان در روز مناسبت",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (eventTitle.isNotBlank()) {
+                        viewModel.addPersonalEvent(eventTitle.trim(), dialogJalali.m, dialogJalali.d, eventRemind)
+                        if (eventRemind) {
+                            (context as? MainActivity)?.requestNotificationPermission()
+                        }
+                        showEventDialog = false
+                    }
+                }) { Text("ذخیره") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEventDialog = false }) { Text("انصراف") }
+            }
+        )
     }
 }
 
 @Composable
-private fun TodayCard(todayJdn: Int) {
+private fun Dot(color: Color) {
+    Box(
+        modifier = Modifier
+            .padding(top = 2.dp)
+            .size(4.dp)
+            .clip(CircleShape)
+            .background(color)
+    )
+}
+
+@Composable
+private fun TodayCard(todayJdn: Int, personalEvents: List<PersonalEvent>) {
+    val context = LocalContext.current
     val jalali = PersianDate.jdnToJalali(todayJdn)
     val gregorian = PersianDate.jdnToGregorian(todayJdn)
     val hijri = PersianDate.jdnToHijri(todayJdn)
-    val events = EventsRepo.eventsFor(jalali, hijri)
-    val isHoliday = events.any { it.isHoliday }
+    val repoEvents = EventsRepo.eventsFor(jalali, hijri)
+    val myEvents = personalEvents.filter { it.month == jalali.m && it.day == jalali.d }
+    val isHoliday = repoEvents.any { it.isHoliday }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -241,9 +354,18 @@ private fun TodayCard(todayJdn: Int) {
                 Text(
                     text = "امروز: ${PersianDate.weekdayName(todayJdn)}",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.weight(1f))
+                IconButton(onClick = {
+                    shareDate(context, todayJdn, repoEvents, myEvents)
+                }) {
+                    Icon(
+                        Icons.Filled.Share,
+                        contentDescription = "اشتراک‌گذاری تاریخ امروز",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
                 if (isHoliday) {
                     AssistChip(
                         onClick = {},
@@ -276,10 +398,15 @@ private fun TodayCard(todayJdn: Int) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
+            Text(
+                text = "فاز ماه: ${MoonInfo.moonPhase(todayJdn).name} — منزل ماه: ${MoonInfo.lunarMansionName(todayJdn)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
 
-            if (events.isNotEmpty()) {
+            if (repoEvents.isNotEmpty() || myEvents.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
-                events.forEach { event ->
+                repoEvents.forEach { event ->
                     Text(
                         text = "• ${event.title}",
                         style = MaterialTheme.typography.bodyMedium,
@@ -288,17 +415,32 @@ private fun TodayCard(todayJdn: Int) {
                         else MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
+                myEvents.forEach { event ->
+                    Text(
+                        text = "• ${event.title} (شخصی)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SelectedDayCard(selectedJdn: Int) {
+private fun SelectedDayCard(
+    selectedJdn: Int,
+    personalEvents: List<PersonalEvent>,
+    onAddPersonalEvent: () -> Unit,
+    onRemovePersonalEvent: (String) -> Unit
+) {
+    val context = LocalContext.current
     val jalali = PersianDate.jdnToJalali(selectedJdn)
     val gregorian = PersianDate.jdnToGregorian(selectedJdn)
     val hijri = PersianDate.jdnToHijri(selectedJdn)
-    val events = EventsRepo.eventsFor(jalali, hijri)
+    val repoEvents = EventsRepo.eventsFor(jalali, hijri)
+    val myEvents = personalEvents.filter { it.month == jalali.m && it.day == jalali.d }
     val isToday = selectedJdn == PersianDate.todayJdn()
 
     Card(
@@ -325,26 +467,129 @@ private fun SelectedDayCard(selectedJdn: Int) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text(
+                text = "فاز ماه: ${MoonInfo.moonPhase(selectedJdn).name} — منزل ماه: ${MoonInfo.lunarMansionName(selectedJdn)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (events.isEmpty()) {
+            val all = repoEvents.map { Pair(it.title, it.isHoliday) } +
+                myEvents.map { Pair("${it.title} (شخصی)", false) }
+            if (all.isEmpty()) {
                 Text(
                     text = "مناسبتی برای این روز ثبت نشده است.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                events.forEach { event ->
+                all.forEach { (title, holiday) ->
                     Text(
-                        text = "• ${event.title}",
+                        text = "• $title",
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (event.isHoliday) FontWeight.Bold else FontWeight.Normal,
-                        color = if (event.isHoliday) MaterialTheme.colorScheme.error
+                        fontWeight = if (holiday) FontWeight.Bold else FontWeight.Normal,
+                        color = if (holiday) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
+
+            // مناسبت‌های شخصی این روز با امکان حذف
+            if (myEvents.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                myEvents.forEach { event ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "حذف «${event.title}»",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { onRemovePersonalEvent(event.id) }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "حذف مناسبت",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onAddPersonalEvent() }) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("مناسبت شخصی")
+                }
+                OutlinedButton(onClick = {
+                    val title = if (repoEvents.isNotEmpty()) repoEvents.first().title
+                    else "رویداد شخصی"
+                    addToPhoneCalendar(context, selectedJdn, title)
+                }) {
+                    Icon(
+                        Icons.Filled.Event,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("تقویم گوشی")
+                }
+            }
         }
     }
+}
+
+/** متن اشتراک‌گذاری تاریخ و مناسبت‌ها */
+private fun shareDate(
+    context: Context,
+    jdn: Int,
+    repoEvents: List<EventsRepo.DayEvent>,
+    personalEvents: List<PersonalEvent>
+) {
+    val jalali = PersianDate.jdnToJalali(jdn)
+    val gregorian = PersianDate.jdnToGregorian(jdn)
+    val hijri = PersianDate.jdnToHijri(jdn)
+    val sb = StringBuilder()
+    sb.append("تاریخ: ${PersianDate.weekdayName(jdn)} ${PersianDate.faJalali(jalali)}\n")
+    sb.append("میلادی: ${PersianDate.faGregorian(gregorian)} | قمری: ${PersianDate.faHijri(hijri)}\n")
+    sb.append("فاز ماه: ${MoonInfo.moonPhase(jdn).name} | منزل ماه: ${MoonInfo.lunarMansionName(jdn)}\n")
+    val all = repoEvents.map { it.title } + personalEvents.map { "${it.title} (شخصی)" }
+    if (all.isNotEmpty()) {
+        sb.append("مناسبت‌ها:\n")
+        sb.append(all.joinToString("\n") { "• $it" })
+    }
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, sb.toString())
+    }
+    runCatching { context.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری")) }
+}
+
+/** ثبت روز انتخاب‌شده در تقویم سیستم گوشی */
+private fun addToPhoneCalendar(context: Context, jdn: Int, title: String) {
+    val g = PersianDate.jdnToGregorian(jdn)
+    val cal = java.util.Calendar.getInstance()
+    cal.set(g.y, g.m - 1, g.d, 9, 0, 0)
+    cal.set(java.util.Calendar.MILLISECOND, 0)
+    val intent = Intent(Intent.ACTION_INSERT)
+        .setData(CalendarContract.Events.CONTENT_URI)
+        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, cal.timeInMillis)
+        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, cal.timeInMillis + 3600_000L)
+        .putExtra(CalendarContract.Events.TITLE, title)
+    runCatching { context.startActivity(intent) }
+        .onFailure {
+            Toast.makeText(context, "برنامه تقویم روی گوشی پیدا نشد", Toast.LENGTH_SHORT).show()
+        }
 }

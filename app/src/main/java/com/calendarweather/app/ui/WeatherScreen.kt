@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendarweather.app.MainViewModel
 import com.calendarweather.app.calendar.PersianDate
+import com.calendarweather.app.weather.PrayerApiClient
 import com.calendarweather.app.weather.WeatherCodes
 import kotlin.math.roundToInt
 
@@ -59,6 +60,8 @@ import kotlin.math.roundToInt
 fun WeatherScreen(viewModel: MainViewModel) {
     val state by viewModel.weather.collectAsState()
     val city by viewModel.city.collectAsState()
+    val prayer by viewModel.prayer.collectAsState()
+    val air by viewModel.air.collectAsState()
     var showCitySheet by remember { mutableStateOf(false) }
 
     if (showCitySheet) {
@@ -171,6 +174,7 @@ fun WeatherScreen(viewModel: MainViewModel) {
                 val isDay = (current?.is_day ?: 1) == 1
                 val nowInfo = WeatherCodes.info(current?.weather_code, isDay)
                 val daily = data.daily
+                val qiblaDeg = PrayerApiClient.qiblaDirection(city.latitude, city.longitude)
 
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
@@ -281,6 +285,16 @@ fun WeatherScreen(viewModel: MainViewModel) {
                         }
                     }
 
+                    // اوقات شرعی و قبله
+                    item {
+                        PrayerCard(state = prayer, cityName = city.name, qiblaDeg = qiblaDeg)
+                    }
+
+                    // کیفیت هوا
+                    item {
+                        AirQualityCard(state = air)
+                    }
+
                     // پیش‌بینی ساعتی
                     item {
                         Text(
@@ -309,6 +323,17 @@ fun WeatherScreen(viewModel: MainViewModel) {
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // نمودار دمای ۲۴ ساعت آینده
+                        val chartTemps = if (hourly != null) {
+                            (start until minOf(start + 24, hourly.temperature_2m.size))
+                                .mapNotNull { hourly.temperature_2m.getOrNull(it) }
+                        } else {
+                            emptyList()
+                        }
+                        HourlyTempChart(chartTemps, MaterialTheme.colorScheme.primary)
                     }
 
                     // پیش‌بینی ۷ روز

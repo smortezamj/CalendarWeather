@@ -8,8 +8,45 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * تم اپلیکیشن: به‌صورت خودکار از تم تیره یا روشن سیستم گوشی پیروی می‌کند.
+ * تم اپلیکیشن: تم تیره/روشن خودکار یا دستی + ۵ رنگ اصلی قابل انتخاب
  */
+
+private data class AccentColors(
+    val lightPrimary: Color,
+    val lightContainer: Color,
+    val lightOnContainer: Color,
+    val darkPrimary: Color,
+    val darkContainer: Color,
+    val darkOnContainer: Color
+)
+
+private val accents = listOf(
+    // آبی (پیش‌فرض)
+    AccentColors(
+        Color(0xFF1565C0), Color(0xFFD6E4FF), Color(0xFF0B3D91),
+        Color(0xFF9FCBFF), Color(0xFF1E4C9A), Color(0xFFD6E4FF)
+    ),
+    // سبز
+    AccentColors(
+        Color(0xFF2E7D32), Color(0xFFC8E6C9), Color(0xFF143D17),
+        Color(0xFFA5D6A7), Color(0xFF1B5E20), Color(0xFFC8E6C9)
+    ),
+    // بنفش
+    AccentColors(
+        Color(0xFF6A1B9A), Color(0xFFE1BEE7), Color(0xFF3D1058),
+        Color(0xFFCE93D8), Color(0xFF4A148C), Color(0xFFE1BEE7)
+    ),
+    // نارنجی
+    AccentColors(
+        Color(0xFFE65100), Color(0xFFFFE0B2), Color(0xFF6E2C00),
+        Color(0xFFFFB74D), Color(0xFF7A4A00), Color(0xFFFFE0B2)
+    ),
+    // صورتی
+    AccentColors(
+        Color(0xFFAD1457), Color(0xFFF8BBD0), Color(0xFF5C0A2E),
+        Color(0xFFF48FB1), Color(0xFF7A1140), Color(0xFFF8BBD0)
+    )
+)
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF1565C0),
@@ -54,10 +91,27 @@ private val DarkColors = darkColorScheme(
 @Composable
 fun CalendarWeatherTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accentIndex: Int = 0,
     content: @Composable () -> Unit
 ) {
+    val accent = accents[accentIndex.coerceIn(0, accents.size - 1)]
+    val scheme = if (darkTheme) {
+        DarkColors.copy(
+            primary = accent.darkPrimary,
+            onPrimary = accent.darkOnContainer,
+            primaryContainer = accent.darkContainer,
+            onPrimaryContainer = accent.darkOnContainer
+        )
+    } else {
+        LightColors.copy(
+            primary = accent.lightPrimary,
+            onPrimary = Color.White,
+            primaryContainer = accent.lightContainer,
+            onPrimaryContainer = accent.lightOnContainer
+        )
+    }
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = scheme,
         content = content
     )
 }

@@ -1,0 +1,213 @@
+package com.calendarweather.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.calendarweather.app.MainViewModel
+
+/**
+ * صفحه تنظیمات: تم برنامه، رنگ اصلی و اندازه متن
+ */
+
+private val accentColors = listOf(
+    Color(0xFF1565C0), // آبی
+    Color(0xFF2E7D32), // سبز
+    Color(0xFF6A1B9A), // بنفش
+    Color(0xFFE65100), // نارنجی
+    Color(0xFFAD1457)  // صورتی
+)
+
+private val accentNames = listOf("آبی", "سبز", "بنفش", "نارنجی", "صورتی")
+
+@Composable
+fun SettingsScreen(viewModel: MainViewModel) {
+    val settings by viewModel.settings.collectAsState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+
+        // ---------- تم برنامه ----------
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "ظاهر برنامه",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.padding(4.dp))
+                RadioRow(
+                    title = "هماهنگ با سیستم (تیره/روشن خودکار)",
+                    selected = settings.themeMode == 0,
+                    onSelect = { viewModel.setThemeMode(0) }
+                )
+                RadioRow(
+                    title = "روشن",
+                    selected = settings.themeMode == 1,
+                    onSelect = { viewModel.setThemeMode(1) }
+                )
+                RadioRow(
+                    title = "تیره",
+                    selected = settings.themeMode == 2,
+                    onSelect = { viewModel.setThemeMode(2) }
+                )
+            }
+        }
+
+        // ---------- رنگ اصلی ----------
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "رنگ اصلی برنامه",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.padding(6.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    accentColors.forEachIndexed { i, color ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .background(color, CircleShape)
+                                    .border(
+                                        width = if (settings.accent == i) 3.dp else 1.dp,
+                                        color = if (settings.accent == i)
+                                            MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.outline,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { viewModel.setAccent(i) }
+                            )
+                            Spacer(modifier = Modifier.padding(2.dp))
+                            Text(
+                                text = accentNames[i],
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (settings.accent == i)
+                                    MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- اندازه متن ----------
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "اندازه متن برنامه",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.padding(4.dp))
+                RadioRow(
+                    title = "کوچک",
+                    selected = settings.fontIndex == 0,
+                    onSelect = { viewModel.setFontIndex(0) }
+                )
+                RadioRow(
+                    title = "معمولی",
+                    selected = settings.fontIndex == 1,
+                    onSelect = { viewModel.setFontIndex(1) }
+                )
+                RadioRow(
+                    title = "بزرگ",
+                    selected = settings.fontIndex == 2,
+                    onSelect = { viewModel.setFontIndex(2) }
+                )
+            }
+        }
+
+        // ---------- نکته ویجت ----------
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "ویجت صفحه اصلی: بعد از افزودن ویجت، با باز کردن برنامه وضعیت هوا و شهر آن بروزرسانی می‌شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadioRow(title: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelect() }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}

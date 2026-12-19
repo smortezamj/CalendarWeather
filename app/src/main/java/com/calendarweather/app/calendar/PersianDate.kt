@@ -192,6 +192,9 @@ object PersianDate {
     fun faTemp(t: Double?): String =
         if (t == null) "--" else faDecimal(t) + "°"
 
+    /** تبدیل رشته ساعت مثل 05:21 به ارقام فارسی */
+    fun faTime(s: String): String = s.toFaDigits()
+
     /** متن تاریخ شمسی مثل ۲۸ آذر ۱۴۰۵ */
     fun faJalali(jalali: Ymd): String =
         "${faNum(jalali.d)} ${jalaliMonths[jalali.m - 1]} ${faNum(jalali.y)}"
