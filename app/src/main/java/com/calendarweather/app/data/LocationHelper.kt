@@ -1,22 +1,24 @@
 package com.calendarweather.app.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import androidx.core.location.LocationManagerCompat
 import androidx.core.content.ContextCompat
-import android.Manifest
-import android.content.pm.PackageManager
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * تشخیص موقعیت فعلی کاربر با GPS/شبکه گوشی (بدون سرویس گوگل پلی)
- * و تبدیل مختصات به نام شهر با Geocoder سیستم اندروید
+ * تشخیص موقعیت فعلی کاربر با GPS/شبکه گوشی (فقط API خود اندروید، بدون سرویس گوگل)
+ * و تبدیل مختصات به نام شهر با Geocoder سیستم
  */
 object LocationHelper {
 
@@ -81,8 +83,7 @@ object LocationHelper {
 
         // اگر موقعیت تازه‌ای در حافظه گوشی موجود است، همان را بدون صبر استفاده کن
         val fresh = 15 * 60 * 1000_000_000L // ۱۵ دقیقه بر حسب نانوثانیه
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-        for (p in providers) {
+        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             val last = runCatching { lm.getLastKnownLocation(p) }.getOrNull()
             if (last != null &&
                 SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos < fresh
@@ -92,38 +93,61 @@ object LocationHelper {
             }
         }
 
-        val provider = when {
-            runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) ->
+        val provider =
+            if (runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false))
                 LocationManager.GPS_PROVIDER
-            else -> LocationManager.NETWORK_PROVIDER
+            else LocationManager.NETWORK_PROVIDER
+
+        /** یک تلاش واحد برای گرفتن موقعیت تازه، با وقفه زمانی ۲۰ ثانیه */
+        fun singleUpdate(p: String, onLoc: (Location?) -> Unit) {
+            val done = AtomicBoolean(false)
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    if (done.compareAndSet(false, true)) {
+                        lm.removeUpdates(this)
+                        onLoc(location)
+                    }
+                }
+
+                override fun onProviderDisabled(p2: String) {
+                    if (done.compareAndSet(false, true)) {
+                        lm.removeUpdates(this)
+                        onLoc(null)
+                    }
+                }
+
+                override fun onProviderEnabled(p2: String) {}
+
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(p2: String?, status: Int, extras: Bundle?) {}
+            }
+            val started = runCatching {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(p, listener, Looper.getMainLooper())
+            }.isSuccess
+            if (!started) {
+                if (done.compareAndSet(false, true)) onLoc(null)
+                return
+            }
+            main.postDelayed({
+                if (done.compareAndSet(false, true)) {
+                    lm.removeUpdates(listener)
+                    onLoc(null)
+                }
+            }, 20000)
         }
 
-        // ساخت صریح Consumer برای جلوگیری از ابهام overload در LocationManagerCompat
-        val consumer = java.util.function.Consumer<Location> { loc ->
-            if (loc == null) {
-                // تلاش با فراهم‌کننده دیگر
+        singleUpdate(provider) { loc ->
+            if (loc != null) {
+                resolve(loc)
+            } else {
+                // تلاش با فراهم‌کننده دیگر (GPS ↔ شبکه)
                 val alt = if (provider == LocationManager.GPS_PROVIDER)
                     LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
-                val altConsumer = java.util.function.Consumer<Location> { loc2 ->
-                    deliver(
-                        if (loc2 != null) City(
-                            name = "موقعیت من",
-                            country = null,
-                            admin1 = null,
-                            latitude = loc2.latitude,
-                            longitude = loc2.longitude
-                        ) else null
-                    )
+                singleUpdate(alt) { loc2 ->
+                    if (loc2 != null) resolve(loc2) else deliver(null)
                 }
-                runCatching {
-                    LocationManagerCompat.getCurrentLocation(lm, alt, null, executor, altConsumer)
-                }.onFailure { deliver(null) }
-            } else {
-                resolve(loc)
             }
         }
-        runCatching {
-            LocationManagerCompat.getCurrentLocation(lm, provider, null, executor, consumer)
-        }.onFailure { deliver(null) }
     }
 }
