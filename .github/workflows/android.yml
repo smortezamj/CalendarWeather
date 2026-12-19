@@ -1,0 +1,59 @@
+name: ساخت APK تقویم و آب‌وهوا
+
+# این workflow با هر بار push کد، فایل APK را می‌سازد؛
+# و برای تگ‌هایی که با v شروع می‌شوند (مثل v1.0) یک Release هم منتشر می‌کند.
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ساخت اپلیکیشن
+    runs-on: ubuntu-latest
+    steps:
+      - name: دریافت کدها
+        uses: actions/checkout@v4
+
+      - name: نصب جاوا 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: راه‌اندازی Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: اجازه اجرا به gradlew
+        run: chmod +x gradlew
+
+      - name: ساخت APK نسخه Debug
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: ساخت APK نسخه Release (امضا با کلید Debug برای نصب مستقیم)
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: کپی خروجی‌ها
+        run: |
+          mkdir -p apk-output
+          cp app/build/outputs/apk/debug/app-debug.apk apk-output/CalendarWeather-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk apk-output/CalendarWeather-release.apk
+
+      - name: آپلود APK به‌صورت Artifact در تب Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: CalendarWeather-APK
+          path: apk-output/*.apk
+          retention-days: 90
+
+      - name: انتشار APK در صفحه Releases (فقط هنگام ساخت تگ v...)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apk-output/CalendarWeather-release.apk
+          generate_release_notes: true

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- پیش‌زمینه آیکون: تقویم + خورشید -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- خورشید (بالا سمت چپ) -->
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M32,23 a9,9 0 1,0 0.001,0 z" />
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M31,13 h2 v5 h-2 z" />
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M31,37 h2 v5 h-2 z" />
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M22,27 h5 v2 h-5 z" />
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M37,27 h5 v2 h-5 z" />
+
+    <!-- میله‌های نگه‌دارنده تقویم -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,38 h5 v12 h-5 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M63,38 h5 v12 h-5 z" />
+
+    <!-- بدنه تقویم -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,42 h42 a4,4 0 0 1 4,4 v32 a4,4 0 0 1 -4,4 h-42 a4,4 0 0 1 -4,-4 v-32 a4,4 0 0 1 4,-4 z" />
+
+    <!-- نوار بالای تقویم -->
+    <path
+        android:fillColor="#E53935"
+        android:pathData="M33,42 h42 a4,4 0 0 1 4,4 v8 h-50 v-8 a4,4 0 0 1 4,-4 z" />
+
+    <!-- نقطه‌های روزها -->
+    <path
+        android:fillColor="#90CAF9"
+        android:pathData="M36,60 h6 v6 h-6 z" />
+    <path
+        android:fillColor="#90CAF9"
+        android:pathData="M47,60 h6 v6 h-6 z" />
+    <path
+        android:fillColor="#90CAF9"
+        android:pathData="M58,60 h6 v6 h-6 z" />
+    <path
+        android:fillColor="#90CAF9"
+        android:pathData="M36,71 h6 v6 h-6 z" />
+    <path
+        android:fillColor="#90CAF9"
+        android:pathData="M47,71 h6 v6 h-6 z" />
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M58,71 h6 v6 h-6 z" />
+</vector>
