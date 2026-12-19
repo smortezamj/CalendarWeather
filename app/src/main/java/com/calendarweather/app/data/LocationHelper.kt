@@ -97,21 +97,33 @@ object LocationHelper {
                 LocationManager.GPS_PROVIDER
             else -> LocationManager.NETWORK_PROVIDER
         }
-        runCatching {
-            LocationManagerCompat.getCurrentLocation(lm, provider, null, executor) { loc ->
-                if (loc == null) {
-                    // تلاش با فراهم‌کننده دیگر
-                    val alt = if (provider == LocationManager.GPS_PROVIDER)
-                        LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
-                    runCatching {
-                        LocationManagerCompat.getCurrentLocation(lm, alt, null, executor) { loc2 ->
-                            deliver(if (loc2 != null) City(name = "موقعیت من", latitude = loc2.latitude, longitude = loc2.longitude) else null)
-                        }
-                    }.onFailure { deliver(null) }
-                } else {
-                    resolve(loc)
+
+        // ساخت صریح Consumer برای جلوگیری از ابهام overload در LocationManagerCompat
+        val consumer = java.util.function.Consumer<Location> { loc ->
+            if (loc == null) {
+                // تلاش با فراهم‌کننده دیگر
+                val alt = if (provider == LocationManager.GPS_PROVIDER)
+                    LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
+                val altConsumer = java.util.function.Consumer<Location> { loc2 ->
+                    deliver(
+                        if (loc2 != null) City(
+                            name = "موقعیت من",
+                            country = null,
+                            admin1 = null,
+                            latitude = loc2.latitude,
+                            longitude = loc2.longitude
+                        ) else null
+                    )
                 }
+                runCatching {
+                    LocationManagerCompat.getCurrentLocation(lm, alt, null, executor, altConsumer)
+                }.onFailure { deliver(null) }
+            } else {
+                resolve(loc)
             }
+        }
+        runCatching {
+            LocationManagerCompat.getCurrentLocation(lm, provider, null, executor, consumer)
         }.onFailure { deliver(null) }
     }
 }
