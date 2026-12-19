@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
@@ -24,12 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.calendarweather.app.ui.AboutScreen
 import com.calendarweather.app.ui.CalendarScreen
 import com.calendarweather.app.ui.WeatherScreen
 import com.calendarweather.app.ui.theme.CalendarWeatherTheme
 
 /**
- * اکتیویتی اصلی: چیدمان راست‌به‌چپ فارسی + نوار پایینی با دو صفحه تقویم و آب‌وهوا
+ * اکتیویتی اصلی: چیدمان راست‌به‌چپ فارسی + نوار پایینی با سه صفحه تقویم، آب‌وهوا و درباره
  */
 class MainActivity : ComponentActivity() {
 
@@ -64,6 +66,12 @@ fun MainApp() {
                         icon = { Icon(Icons.Filled.WbSunny, contentDescription = null) },
                         label = { Text("آب‌وهوا") }
                     )
+                    NavigationBarItem(
+                        selected = currentTab == 2,
+                        onClick = { currentTab = 2 },
+                        icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        label = { Text("درباره") }
+                    )
                 }
             }
         ) { innerPadding ->
@@ -72,10 +80,10 @@ fun MainApp() {
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (currentTab == 0) {
-                    CalendarScreen()
-                } else {
-                    WeatherScreen(viewModel)
+                when (currentTab) {
+                    0 -> CalendarScreen()
+                    1 -> WeatherScreen(viewModel)
+                    else -> AboutScreen()
                 }
             }
         }
