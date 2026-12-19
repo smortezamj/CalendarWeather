@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
@@ -45,14 +46,15 @@ import com.calendarweather.app.notify.ReminderWorker
 import com.calendarweather.app.notify.WeatherNotifyWorker
 import com.calendarweather.app.ui.AboutScreen
 import com.calendarweather.app.ui.CalendarScreen
+import com.calendarweather.app.ui.QiblaScreen
 import com.calendarweather.app.ui.SettingsScreen
 import com.calendarweather.app.ui.WeatherScreen
 import com.calendarweather.app.ui.theme.CalendarWeatherTheme
 import java.util.concurrent.TimeUnit
 
 /**
- * اکتیویتی اصلی: چیدمان راست‌به‌چپ فارسی + نوار پایینی با چهار صفحه
- * تقویم، آب‌وهوا، درباره و تنظیمات
+ * اکتیویتی اصلی: چیدمان راست‌به‌چپ فارسی + نوار پایینی با پنج صفحه
+ * تقویم، آب‌وهوا، قبله، درباره و تنظیمات
  */
 class MainActivity : ComponentActivity() {
 
@@ -132,12 +134,18 @@ fun MainApp(viewModel: MainViewModel) {
                 NavigationBarItem(
                     selected = currentTab == 2,
                     onClick = { currentTab = 2 },
-                    icon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                    label = { Text("درباره") }
+                    icon = { Icon(Icons.Filled.Explore, contentDescription = null) },
+                    label = { Text("قبله") }
                 )
                 NavigationBarItem(
                     selected = currentTab == 3,
                     onClick = { currentTab = 3 },
+                    icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                    label = { Text("درباره") }
+                )
+                NavigationBarItem(
+                    selected = currentTab == 4,
+                    onClick = { currentTab = 4 },
                     icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
                     label = { Text("تنظیمات") }
                 )
@@ -163,7 +171,8 @@ fun MainApp(viewModel: MainViewModel) {
                 when (tab) {
                     0 -> CalendarScreen(viewModel)
                     1 -> WeatherScreen(viewModel)
-                    2 -> AboutScreen()
+                    2 -> QiblaScreen(viewModel)
+                    3 -> AboutScreen()
                     else -> SettingsScreen(viewModel)
                 }
             }
