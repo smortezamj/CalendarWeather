@@ -2,6 +2,7 @@ package com.calendarweather.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,9 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mosque
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
@@ -33,9 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -48,12 +48,29 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.calendarweather.app.cards.OccasionCardScreen
 import com.calendarweather.app.data.SettingsStore
+import com.calendarweather.app.lifestyle.HabitsPlannerScreen
+import com.calendarweather.app.lifestyle.SmartRemindersScreen
+import com.calendarweather.app.lifestyle.WorshipReportsScreen
 import com.calendarweather.app.notify.ReminderWorker
 import com.calendarweather.app.notify.WeatherNotifyWorker
+import com.calendarweather.app.premium.PremiumFeature
+import com.calendarweather.app.premium.PremiumManager
+import com.calendarweather.app.premium.PremiumScreen
 import com.calendarweather.app.rakat.RakatCounterScreen
 import com.calendarweather.app.ui.AboutScreen
+import com.calendarweather.app.ui.AdvancedDashboardScreen
+import com.calendarweather.app.ui.AdvancedWeatherScreen
+import com.calendarweather.app.ui.AdvancedWidgetsScreen
+import com.calendarweather.app.ui.AgricultureModeScreen
+import com.calendarweather.app.ui.AssistantScreen
 import com.calendarweather.app.ui.CalendarScreen
+import com.calendarweather.app.ui.FamilyCalendarScreen
+import com.calendarweather.app.ui.HomeDashboardScreen
+import com.calendarweather.app.ui.MoreHubScreen
+import com.calendarweather.app.ui.PersonalEventsScreen
+import com.calendarweather.app.ui.PrayerTimesScreen
 import com.calendarweather.app.ui.QiblaScreen
 import com.calendarweather.app.ui.SettingsScreen
 import com.calendarweather.app.ui.WeatherScreen
@@ -61,8 +78,29 @@ import com.calendarweather.app.ui.theme.CalendarWeatherTheme
 import java.util.concurrent.TimeUnit
 
 /**
- * Main activity hosting the Persian RTL shell with bottom navigation tabs:
- * Calendar, Weather, Qibla, Rakat Counter, About, and Settings.
+ * Type-safe non-duplicate route definitions for CalendarWeather 3.0.
+ */
+sealed interface AppRoute {
+    data object Home : AppRoute
+    data object Calendar : AppRoute
+    data object Weather : AppRoute
+    data object Qibla : AppRoute
+    data object RakatCounter : AppRoute
+    data object More : AppRoute
+    data object PrayerTimes : AppRoute
+    data object PersonalEvents : AppRoute
+    data object About : AppRoute
+    data object Settings : AppRoute
+    data object Premium : AppRoute
+    data class Feature(val feature: PremiumFeature) : AppRoute
+
+    val isPrimaryTab: Boolean
+        get() = this is Home || this is Calendar || this is Weather ||
+            this is Qibla || this is RakatCounter || this is More
+}
+
+/**
+ * Main activity hosting the Persian RTL shell for CalendarWeather 3.0.
  */
 class MainActivity : ComponentActivity() {
 
@@ -100,6 +138,7 @@ class MainActivity : ComponentActivity() {
 fun CalendarWeatherRoot() {
     val viewModel: MainViewModel = viewModel()
     val settings by viewModel.settings.collectAsState()
+    val premiumManager = remember { PremiumManager() }
 
     CalendarWeatherTheme(
         darkTheme = when (settings.themeMode) {
@@ -116,6 +155,7 @@ fun CalendarWeatherRoot() {
         ) {
             MainApp(
                 viewModel = viewModel,
+                premiumManager = premiumManager,
                 themeMode = settings.themeMode
             )
         }
@@ -125,60 +165,84 @@ fun CalendarWeatherRoot() {
 @Composable
 fun MainApp(
     viewModel: MainViewModel,
+    premiumManager: PremiumManager,
     themeMode: Int
 ) {
-    var currentTab by remember { mutableIntStateOf(0) }
-    var previousTab by remember { mutableIntStateOf(2) }
+    val backStack = remember { mutableStateListOf<AppRoute>(AppRoute.Home) }
+    val currentRoute = backStack.last()
 
-    fun navigateToTab(index: Int) {
-        if (index == currentTab) return
-        if (index == 3) {
-            previousTab = currentTab
+    fun selectTab(route: AppRoute) {
+        if (currentRoute == route) return
+        backStack.clear()
+        backStack.add(route)
+    }
+
+    fun pushRoute(route: AppRoute) {
+        if (currentRoute == route) return
+        backStack.add(route)
+    }
+
+    fun popRoute() {
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+        } else if (currentRoute != AppRoute.Home) {
+            backStack.clear()
+            backStack.add(AppRoute.Home)
         }
-        currentTab = index
+    }
+
+    BackHandler(enabled = !currentRoute.isPrimaryTab || (currentRoute != AppRoute.Home && backStack.size > 1)) {
+        popRoute()
     }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = currentTab == 0,
-                    onClick = { navigateToTab(0) },
-                    icon = { Icon(Icons.Filled.Today, contentDescription = null) },
-                    label = { NavLabel("تقویم") }
-                )
-                NavigationBarItem(
-                    selected = currentTab == 1,
-                    onClick = { navigateToTab(1) },
-                    icon = { Icon(Icons.Filled.WbSunny, contentDescription = null) },
-                    label = { NavLabel("آب‌وهوا") }
-                )
-                NavigationBarItem(
-                    selected = currentTab == 2,
-                    onClick = { navigateToTab(2) },
-                    icon = { Icon(Icons.Filled.Explore, contentDescription = null) },
-                    label = { NavLabel("قبله") }
-                )
-                NavigationBarItem(
-                    selected = currentTab == 3,
-                    onClick = { navigateToTab(3) },
-                    icon = { Icon(Icons.Filled.Mosque, contentDescription = null) },
-                    label = { NavLabel("رکعت‌شمار") },
-                    modifier = Modifier.testTag("nav_rakat_counter")
-                )
-                NavigationBarItem(
-                    selected = currentTab == 4,
-                    onClick = { navigateToTab(4) },
-                    icon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                    label = { NavLabel("درباره") }
-                )
-                NavigationBarItem(
-                    selected = currentTab == 5,
-                    onClick = { navigateToTab(5) },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                    label = { NavLabel("تنظیمات") }
-                )
+            if (currentRoute.isPrimaryTab) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = currentRoute == AppRoute.Home,
+                        onClick = { selectTab(AppRoute.Home) },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                        label = { NavLabel("خانه") },
+                        modifier = Modifier.testTag("nav_home")
+                    )
+                    NavigationBarItem(
+                        selected = currentRoute == AppRoute.Calendar,
+                        onClick = { selectTab(AppRoute.Calendar) },
+                        icon = { Icon(Icons.Filled.Today, contentDescription = null) },
+                        label = { NavLabel("تقویم") },
+                        modifier = Modifier.testTag("nav_calendar")
+                    )
+                    NavigationBarItem(
+                        selected = currentRoute == AppRoute.Weather,
+                        onClick = { selectTab(AppRoute.Weather) },
+                        icon = { Icon(Icons.Filled.WbSunny, contentDescription = null) },
+                        label = { NavLabel("آب‌وهوا") },
+                        modifier = Modifier.testTag("nav_weather")
+                    )
+                    NavigationBarItem(
+                        selected = currentRoute == AppRoute.Qibla,
+                        onClick = { selectTab(AppRoute.Qibla) },
+                        icon = { Icon(Icons.Filled.Explore, contentDescription = null) },
+                        label = { NavLabel("قبله") },
+                        modifier = Modifier.testTag("nav_qibla")
+                    )
+                    NavigationBarItem(
+                        selected = currentRoute == AppRoute.RakatCounter,
+                        onClick = { pushRoute(AppRoute.RakatCounter) },
+                        icon = { Icon(Icons.Filled.Mosque, contentDescription = null) },
+                        label = { NavLabel("رکعت‌شمار") },
+                        modifier = Modifier.testTag("nav_rakat_counter")
+                    )
+                    NavigationBarItem(
+                        selected = currentRoute == AppRoute.More,
+                        onClick = { selectTab(AppRoute.More) },
+                        icon = { Icon(Icons.Filled.GridView, contentDescription = null) },
+                        label = { NavLabel("بیشتر") },
+                        modifier = Modifier.testTag("nav_more")
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -188,26 +252,132 @@ fun MainApp(
                 .padding(innerPadding)
         ) {
             AnimatedContent(
-                targetState = currentTab,
+                targetState = currentRoute,
                 transitionSpec = {
                     (
-                        fadeIn(animationSpec = tween(220)) +
-                            slideInHorizontally(animationSpec = tween(220)) { it / 24 }
-                        ).togetherWith(fadeOut(animationSpec = tween(140)))
+                        fadeIn(animationSpec = tween(200)) +
+                            slideInHorizontally(animationSpec = tween(200)) { it / 28 }
+                        ).togetherWith(fadeOut(animationSpec = tween(130)))
                 },
-                label = "tabContent"
-            ) { tab ->
-                when (tab) {
-                    0 -> CalendarScreen(viewModel)
-                    1 -> WeatherScreen(viewModel, onOpenRakatCounter = { navigateToTab(3) })
-                    2 -> QiblaScreen(viewModel, onOpenRakatCounter = { navigateToTab(3) })
-                    3 -> RakatCounterScreen(
+                label = "routeContent"
+            ) { route ->
+                when (route) {
+                    AppRoute.Home -> HomeDashboardScreen(
+                        viewModel = viewModel,
+                        premiumManager = premiumManager,
+                        onOpenCalendar = { selectTab(AppRoute.Calendar) },
+                        onOpenWeather = { selectTab(AppRoute.Weather) },
+                        onOpenPrayerTimes = { pushRoute(AppRoute.PrayerTimes) },
+                        onOpenQibla = { selectTab(AppRoute.Qibla) },
+                        onOpenRakatCounter = { pushRoute(AppRoute.RakatCounter) },
+                        onOpenPersonalEvents = { pushRoute(AppRoute.PersonalEvents) },
+                        onOpenPremium = { pushRoute(AppRoute.Premium) },
+                        onOpenAdvancedDashboard = { pushRoute(AppRoute.Feature(PremiumFeature.ADVANCED_DASHBOARD)) }
+                    )
+                    AppRoute.Calendar -> CalendarScreen(viewModel)
+                    AppRoute.Weather -> WeatherScreen(
+                        viewModel = viewModel,
+                        onOpenRakatCounter = { pushRoute(AppRoute.RakatCounter) }
+                    )
+                    AppRoute.Qibla -> QiblaScreen(
+                        viewModel = viewModel,
+                        onOpenRakatCounter = { pushRoute(AppRoute.RakatCounter) }
+                    )
+                    AppRoute.RakatCounter -> RakatCounterScreen(
                         themeMode = themeMode,
-                        onBack = { currentTab = if (previousTab == 3) 2 else previousTab },
+                        onBack = {
+                            if (backStack.size > 1) popRoute() else selectTab(AppRoute.Qibla)
+                        },
                         applySafeInsets = false
                     )
-                    4 -> AboutScreen()
-                    else -> SettingsScreen(viewModel)
+                    AppRoute.More -> MoreHubScreen(
+                        premiumManager = premiumManager,
+                        onOpenPrayerTimes = { pushRoute(AppRoute.PrayerTimes) },
+                        onOpenQibla = { selectTab(AppRoute.Qibla) },
+                        onOpenRakatCounter = { pushRoute(AppRoute.RakatCounter) },
+                        onOpenAbout = { pushRoute(AppRoute.About) },
+                        onOpenPersonalEvents = { pushRoute(AppRoute.PersonalEvents) },
+                        onOpenSettings = { pushRoute(AppRoute.Settings) },
+                        onOpenPremium = { pushRoute(AppRoute.Premium) },
+                        onOpenFeature = { feature -> pushRoute(AppRoute.Feature(feature)) }
+                    )
+                    AppRoute.PrayerTimes -> PrayerTimesScreen(
+                        viewModel = viewModel,
+                        onOpenQibla = { selectTab(AppRoute.Qibla) },
+                        onOpenRakatCounter = { pushRoute(AppRoute.RakatCounter) },
+                        onBack = { popRoute() }
+                    )
+                    AppRoute.PersonalEvents -> PersonalEventsScreen(
+                        viewModel = viewModel,
+                        onBack = { popRoute() }
+                    )
+                    AppRoute.About -> {
+                        BackHandler(onBack = { popRoute() })
+                        AboutScreen()
+                    }
+                    AppRoute.Settings -> {
+                        BackHandler(onBack = { popRoute() })
+                        SettingsScreen(viewModel)
+                    }
+                    AppRoute.Premium -> PremiumScreen(
+                        premiumManager = premiumManager,
+                        onOpenFeature = { feature -> pushRoute(AppRoute.Feature(feature)) },
+                        onBack = { popRoute() }
+                    )
+                    is AppRoute.Feature -> when (route.feature) {
+                        PremiumFeature.ADVANCED_DASHBOARD -> AdvancedDashboardScreen(
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.ADVANCED_WIDGETS -> AdvancedWidgetsScreen(
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.SMART_REMINDERS -> SmartRemindersScreen(
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.WORSHIP_REPORTS -> WorshipReportsScreen(
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.HABITS_PLANNER -> HabitsPlannerScreen(
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.OCCASION_CARDS -> OccasionCardScreen(
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.ADVANCED_WEATHER -> AdvancedWeatherScreen(
+                            viewModel = viewModel,
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.AGRICULTURE_MODE -> AgricultureModeScreen(
+                            viewModel = viewModel,
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.FAMILY_CALENDAR -> FamilyCalendarScreen(
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                        PremiumFeature.SMART_ASSISTANT -> AssistantScreen(
+                            premiumManager = premiumManager,
+                            onOpenPremium = { pushRoute(AppRoute.Premium) },
+                            onBack = { popRoute() }
+                        )
+                    }
                 }
             }
         }
