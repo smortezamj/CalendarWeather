@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +56,8 @@ fun HabitsPlannerScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.HABITS_PLANNER)
+    val entitlement by premiumManager.state.collectAsState()
+    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.HABITS_PLANNER, entitlement)
     val store = remember(context) { LifestyleStore(context) }
     val todayJdn = remember { PersianDate.todayJdn() }
 

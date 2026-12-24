@@ -11,11 +11,12 @@ class PremiumManager(
 ) {
     val state: StateFlow<PremiumEntitlementState> = repository.state
 
-    fun isFeatureUnlocked(feature: PremiumFeature): Boolean {
-        val current = state.value
-        return current.activeEntitlementIds.contains(PLAN_ALL_ACCESS) ||
-            current.activeEntitlementIds.contains(feature.id)
-    }
+    fun isFeatureUnlocked(
+        feature: PremiumFeature,
+        snapshot: PremiumEntitlementState = state.value
+    ): Boolean =
+        snapshot.activeEntitlementIds.contains(PLAN_ALL_ACCESS) ||
+            snapshot.activeEntitlementIds.contains(feature.id)
 
     val hasVerifiedSubscription: Boolean
         get() = state.value.hasVerifiedSubscription

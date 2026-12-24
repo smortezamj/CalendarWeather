@@ -1,32 +1,33 @@
 package com.calendarweather.app.rakat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,14 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -53,454 +53,518 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.calendarweather.app.calendar.PersianDate
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlin.math.min
 
 data class MihrabPalette(
-    val backdropTop: Color,
-    val backdropBottom: Color,
-    val outerFrame: Color,
-    val innerArchTop: Color,
-    val innerArchBottom: Color,
-    val goldPrimary: Color,
-    val goldSoft: Color,
-    val creamText: Color,
-    val mutedAccent: Color,
-    val surfaceCard: Color,
-    val surfaceCardBorder: Color,
-    val onCardText: Color,
-    val onCardMuted: Color,
-    val primaryButton: Color,
-    val onPrimaryButton: Color,
-    val completedGlow: Color
+    val screenBackdropTop: Color,
+    val screenBackdropBottom: Color,
+    val nicheTop: Color,
+    val nicheBottom: Color,
+    val outerGlow: Color,
+    val goldBorder: Color,
+    val goldBorderSoft: Color,
+    val primaryInk: Color,
+    val secondaryInk: Color,
+    val rakatArrowColor: Color,
+    val sajdahArrowColor: Color,
+    val selectedButtonBg: Color,
+    val selectedButtonText: Color,
+    val unselectedButtonBg: Color,
+    val unselectedButtonBorder: Color,
+    val unselectedButtonText: Color,
+    val completionBadgeBg: Color,
+    val completionBadgeText: Color
 )
 
 fun mihrabPalette(isDark: Boolean): MihrabPalette = if (isDark) {
     MihrabPalette(
-        backdropTop = Color(0xFF071D17),
-        backdropBottom = Color(0xFF0B2B22),
-        outerFrame = Color(0xFF0D3A2D),
-        innerArchTop = Color(0xFF0F4C3A),
-        innerArchBottom = Color(0xFF06211A),
-        goldPrimary = Color(0xFFE2BE68),
-        goldSoft = Color(0xFF9E7F39),
-        creamText = Color(0xFFFAF3E0),
-        mutedAccent = Color(0xFFB7CEBE),
-        surfaceCard = Color(0xFF103329),
-        surfaceCardBorder = Color(0xFF2B604E),
-        onCardText = Color(0xFFF6EFE0),
-        onCardMuted = Color(0xFFAEC5B7),
-        primaryButton = Color(0xFFDAB65C),
-        onPrimaryButton = Color(0xFF08221A),
-        completedGlow = Color(0xFF69D19B)
+        screenBackdropTop = Color(0xFF15171A),
+        screenBackdropBottom = Color(0xFF1D2025),
+        nicheTop = Color(0xFF343940),
+        nicheBottom = Color(0xFF23272D),
+        outerGlow = Color(0xFFFFFFFF).copy(alpha = 0.20f),
+        goldBorder = Color(0xFFD6B25E),
+        goldBorderSoft = Color(0xFFB59244),
+        primaryInk = Color(0xFFF3F0E8),
+        secondaryInk = Color(0xFFC8CCD2),
+        rakatArrowColor = Color(0xFFEAECEF),
+        sajdahArrowColor = Color(0xFFD6B25E),
+        selectedButtonBg = Color(0xFFE8E4DA),
+        selectedButtonText = Color(0xFF1A1C1F),
+        unselectedButtonBg = Color(0xFF262A30),
+        unselectedButtonBorder = Color(0xFF6B7078),
+        unselectedButtonText = Color(0xFFE6E8EC),
+        completionBadgeBg = Color(0xFF2F3F36),
+        completionBadgeText = Color(0xFFB9E6CB)
     )
 } else {
     MihrabPalette(
-        backdropTop = Color(0xFFF8F2E4),
-        backdropBottom = Color(0xFFEEE4CC),
-        outerFrame = Color(0xFF124D3B),
-        innerArchTop = Color(0xFF155C46),
-        innerArchBottom = Color(0xFF0A3326),
-        goldPrimary = Color(0xFFC99F45),
-        goldSoft = Color(0xFFE5CC8B),
-        creamText = Color(0xFFFDF8EB),
-        mutedAccent = Color(0xFFD4E2D9),
-        surfaceCard = Color(0xFFFFFBF1),
-        surfaceCardBorder = Color(0xFFD9C79B),
-        onCardText = Color(0xFF14352A),
-        onCardMuted = Color(0xFF4F6B5F),
-        primaryButton = Color(0xFF0F4D3A),
-        onPrimaryButton = Color(0xFFFDF6E4),
-        completedGlow = Color(0xFF4CD191)
+        screenBackdropTop = Color(0xFFF4F5F7),
+        screenBackdropBottom = Color(0xFFE8EAEE),
+        nicheTop = Color(0xFFECEDF0),
+        nicheBottom = Color(0xFFD9DCE1),
+        outerGlow = Color(0xFFFFFFFF).copy(alpha = 0.92f),
+        goldBorder = Color(0xFFC59D3F),
+        goldBorderSoft = Color(0xFFD8BC75),
+        primaryInk = Color(0xFF22252A),
+        secondaryInk = Color(0xFF535861),
+        rakatArrowColor = Color(0xFF22252A),
+        sajdahArrowColor = Color(0xFFB38B2D),
+        selectedButtonBg = Color(0xFF22252A),
+        selectedButtonText = Color(0xFFFAFAFA),
+        unselectedButtonBg = Color(0xFFFAFBFD),
+        unselectedButtonBorder = Color(0xFF3A3F47),
+        unselectedButtonText = Color(0xFF22252A),
+        completionBadgeBg = Color(0xFFE6F0EA),
+        completionBadgeText = Color(0xFF1D4D33)
     )
 }
 
 /**
- * Interactive architectural Islamic Mihrab frame displaying the selected prayer name,
- * current Rakat numeral, Sajdah step indicators, gilded progress ring, hanging sanctuary
- * lantern, and subtle geometric star ornaments.
+ * Large architectural Mihrab niche for the Prayer Rakat Counter.
+ * - Light gray interior with thin golden border and soft white ambient glow.
+ * - Idle / Completed state: displays respectful centered "الله" typographic placeholder
+ *   (no calligraphy artwork bitmap is bundled in this repository) and instruction text.
+ * - Active state: displays current Rakat title near the top, upward arrows matching
+ *   [RakatSession.upArrowCount] in the center, downward arrows matching
+ *   [RakatSession.downArrowCount] below, and exact Persian Sajdah label ("سجده اول"/"سجده دوم").
  */
 @Composable
 fun RakatMihrabCanvas(
-    prayerNameFa: String,
-    currentRakat: Int,
-    currentSajdah: Int,
-    sajdahLabelFa: String,
-    totalRakats: Int,
-    completedSteps: Int,
-    totalSteps: Int,
-    status: RakatSessionStatus,
+    session: RakatSession,
     countPulseId: Long,
+    statusMessageFa: String?,
     palette: MihrabPalette,
-    interactionEnabled: Boolean,
-    hintText: String,
     onTapCount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val progressTarget = if (totalSteps > 0) {
-        (completedSteps.toFloat() / totalSteps.toFloat()).coerceIn(0f, 1f)
-    } else 0f
-
-    val animatedProgress by animateFloatAsState(
-        targetValue = progressTarget,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow),
-        label = "rakatProgress"
-    )
-
     val pulseProgress = remember { Animatable(0f) }
-    val numberScale = remember { Animatable(1f) }
     LaunchedEffect(countPulseId) {
         if (countPulseId > 0L) {
             pulseProgress.snapTo(0f)
-            numberScale.snapTo(1.16f)
             pulseProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
-            )
-            numberScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium)
+                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
             )
         }
     }
 
-    val infinite = rememberInfiniteTransition(label = "lanternGlow")
-    val lanternBreath by infinite.animateFloat(
-        initialValue = 0.75f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "lanternBreath"
-    )
-
     val interactionSource = remember { MutableInteractionSource() }
-    val isCompleted = status == RakatSessionStatus.COMPLETED
-    val ringColor = if (isCompleted) palette.completedGlow else palette.goldPrimary
+    val accessibilityText = if (session.isActive) {
+        "محراب رکعت‌شمار؛ ${session.prayerType.labelFa}، ${session.rakatTitleFa}، ${session.sajdahLabelFa}. برای ثبت گام بعدی لمس کنید"
+    } else if (session.isCompleted) {
+        "محراب رکعت‌شمار؛ ${session.prayerType.labelFa} تکمیل شد. برای شروع مجدد لمس کنید"
+    } else {
+        "محراب رکعت‌شمار؛ ${session.prayerType.labelFa}. برای شروع شمارش صفحه را لمس نمایید"
+    }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 360.dp)
-            .aspectRatio(0.78f)
-            .clip(RoundedCornerShape(28.dp))
-            .semantics {
-                contentDescription = "محراب رکعت‌شمار؛ $prayerNameFa، رکعت ${PersianDate.faNum(currentRakat)} از ${PersianDate.faNum(totalRakats)}، $sajdahLabelFa"
-            }
-            .clickable(
-                enabled = interactionEnabled,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = ripple(color = palette.goldPrimary.copy(alpha = 0.35f)),
-                onClick = onTapCount
-            ),
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
+        // Keep Mihrab gracefully proportioned on compact phones, tall phones, and tablets.
+        val maxArchWidth = min(maxWidth.value - 8f, 460f).dp
+        val maxArchHeight = (maxHeight.value - 4f).coerceAtLeast(240f).dp
+        val archWidth = min(maxArchWidth.value, maxArchHeight.value * 0.78f).dp
+        val archHeight = min(maxArchHeight.value, archWidth.value / 0.62f).dp
 
-            // Outer emerald architectural frame
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        palette.outerFrame,
-                        palette.innerArchBottom
-                    )
-                ),
-                cornerRadius = CornerRadius(28.dp.toPx(), 28.dp.toPx())
-            )
-
-            // Subtle outer gold hairline border
-            drawRoundRect(
-                color = palette.goldPrimary.copy(alpha = 0.55f),
-                topLeft = Offset(7.dp.toPx(), 7.dp.toPx()),
-                size = Size(w - 14.dp.toPx(), h - 14.dp.toPx()),
-                cornerRadius = CornerRadius(23.dp.toPx(), 23.dp.toPx()),
-                style = Stroke(width = 1.5.dp.toPx())
-            )
-
-            // Subtle 8-point geometric star medallions in the upper spandrels
-            drawEightPointStar(
-                center = Offset(w * 0.16f, h * 0.14f),
-                radius = w * 0.055f,
-                color = palette.goldPrimary.copy(alpha = 0.28f)
-            )
-            drawEightPointStar(
-                center = Offset(w * 0.84f, h * 0.14f),
-                radius = w * 0.055f,
-                color = palette.goldPrimary.copy(alpha = 0.28f)
-            )
-
-            // Side colonnettes framing the sanctuary niche
-            val colWidth = w * 0.042f
-            val colTop = h * 0.34f
-            val colBottom = h * 0.90f
-            listOf(w * 0.095f, w * (1f - 0.095f) - colWidth).forEach { left ->
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            palette.goldSoft.copy(alpha = 0.25f),
-                            palette.goldPrimary.copy(alpha = 0.58f),
-                            palette.goldSoft.copy(alpha = 0.22f)
-                        ),
-                        startX = left,
-                        endX = left + colWidth
-                    ),
-                    topLeft = Offset(left, colTop),
-                    size = Size(colWidth, colBottom - colTop),
-                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                )
-            }
-
-            // Outer pointed Persian ogee Mihrab arch
-            val outerArch = buildMihrabPath(
-                left = w * 0.12f,
-                right = w * 0.88f,
-                top = h * 0.08f,
-                springY = h * 0.35f,
-                bottom = h * 0.91f
-            )
-            drawPath(
-                path = outerArch,
-                color = palette.goldPrimary.copy(alpha = 0.82f),
-                style = Stroke(width = 3.dp.toPx())
-            )
-
-            // Inner recessed sanctuary niche
-            val innerArch = buildMihrabPath(
-                left = w * 0.155f,
-                right = w * 0.845f,
-                top = h * 0.115f,
-                springY = h * 0.365f,
-                bottom = h * 0.885f
-            )
-            drawPath(
-                path = innerArch,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        palette.innerArchTop,
-                        palette.innerArchBottom
-                    ),
-                    startY = h * 0.115f,
-                    endY = h * 0.89f
-                )
-            )
-            drawPath(
-                path = innerArch,
-                color = palette.goldSoft.copy(alpha = 0.45f),
-                style = Stroke(width = 1.4.dp.toPx())
-            )
-
-            // Hanging sanctuary lantern near the arch apex
-            val lanternX = w * 0.5f
-            val lanternY = h * 0.265f
-            drawLine(
-                color = palette.goldPrimary.copy(alpha = 0.7f),
-                start = Offset(lanternX, h * 0.12f),
-                end = Offset(lanternX, lanternY - 12.dp.toPx()),
-                strokeWidth = 1.4.dp.toPx()
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        palette.goldPrimary.copy(alpha = 0.34f * lanternBreath),
-                        Color.Transparent
-                    ),
-                    center = Offset(lanternX, lanternY),
-                    radius = w * 0.16f
-                ),
-                center = Offset(lanternX, lanternY),
-                radius = w * 0.16f
-            )
-            val lanternBody = Path().apply {
-                moveTo(lanternX, lanternY - 12.dp.toPx())
-                lineTo(lanternX + 7.dp.toPx(), lanternY - 3.dp.toPx())
-                lineTo(lanternX + 5.dp.toPx(), lanternY + 7.dp.toPx())
-                lineTo(lanternX, lanternY + 12.dp.toPx())
-                lineTo(lanternX - 5.dp.toPx(), lanternY + 7.dp.toPx())
-                lineTo(lanternX - 7.dp.toPx(), lanternY - 3.dp.toPx())
-                close()
-            }
-            drawPath(lanternBody, color = palette.goldPrimary.copy(alpha = 0.9f))
-            drawCircle(
-                color = palette.creamText.copy(alpha = 0.85f * lanternBreath),
-                radius = 3.dp.toPx(),
-                center = Offset(lanternX, lanternY + 1.dp.toPx())
-            )
-
-            // Subtle expansion ripple on every valid count
-            val dialCenter = Offset(w * 0.5f, h * 0.54f)
-            val dialRadius = w * 0.275f
-            if (pulseProgress.value > 0f && pulseProgress.value < 1f) {
-                val p = pulseProgress.value
-                drawCircle(
-                    color = ringColor.copy(alpha = (1f - p) * 0.45f),
-                    radius = dialRadius + p * w * 0.10f,
-                    center = dialCenter,
-                    style = Stroke(width = (1f - p) * 6.dp.toPx() + 1.dp.toPx())
-                )
-            }
-
-            // Central golden halo + radial progress ring
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        ringColor.copy(alpha = if (isCompleted) 0.26f else 0.16f),
-                        Color.Transparent
-                    ),
-                    center = dialCenter,
-                    radius = dialRadius * 1.35f
-                ),
-                center = dialCenter,
-                radius = dialRadius * 1.35f
-            )
-            drawCircle(
-                color = palette.goldSoft.copy(alpha = 0.22f),
-                radius = dialRadius,
-                center = dialCenter,
-                style = Stroke(width = 7.dp.toPx())
-            )
-            if (animatedProgress > 0f) {
-                drawArc(
-                    color = ringColor,
-                    startAngle = -90f,
-                    sweepAngle = animatedProgress * 360f,
-                    useCenter = false,
-                    topLeft = Offset(dialCenter.x - dialRadius, dialCenter.y - dialRadius),
-                    size = Size(dialRadius * 2f, dialRadius * 2f),
-                    style = Stroke(width = 7.5.dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
-
-            // Decorative pedestal line under the arch
-            drawLine(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        palette.goldPrimary.copy(alpha = 0.65f),
-                        Color.Transparent
-                    ),
-                    startX = w * 0.18f,
-                    endX = w * 0.82f
-                ),
-                start = Offset(w * 0.18f, h * 0.885f),
-                end = Offset(w * 0.82f, h * 0.885f),
-                strokeWidth = 2.dp.toPx()
-            )
-        }
-
-        // Center prayer label, Rakat numeral, Sajdah indicators, and contextual caption
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 54.dp, bottom = 34.dp, start = 44.dp, end = 44.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .size(width = archWidth, height = archHeight)
+                .clip(RoundedCornerShape(topStart = 200.dp, topEnd = 200.dp, bottomStart = 20.dp, bottomEnd = 20.dp))
+                .semantics { contentDescription = accessibilityText }
+                .clickable(
+                    role = Role.Button,
+                    interactionSource = interactionSource,
+                    indication = ripple(color = palette.goldBorder.copy(alpha = 0.25f)),
+                    onClick = onTapCount
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Spacer(modifier = Modifier.height(34.dp))
-            Text(
-                text = prayerNameFa,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = palette.goldPrimary
-            )
-            Text(
-                text = PersianDate.faNum(currentRakat),
-                fontSize = 72.sp,
-                lineHeight = 76.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isCompleted) palette.completedGlow else palette.creamText,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = numberScale.value
-                    scaleY = numberScale.value
+            // Architectural Mihrab background: soft white glow, light gray niche, thin gold border.
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val insetX = w * 0.055f
+                val insetTop = h * 0.042f
+                val insetBottom = h * 0.032f
+
+                val archPath = buildMihrabArchPath(
+                    left = insetX,
+                    right = w - insetX,
+                    top = insetTop,
+                    springY = h * 0.36f,
+                    bottom = h - insetBottom
+                )
+
+                // Soft layered white ambient glow around the Mihrab silhouette
+                val glowWidths = listOf(28.dp.toPx(), 18.dp.toPx(), 10.dp.toPx(), 5.dp.toPx())
+                val glowAlphas = listOf(0.16f, 0.24f, 0.38f, 0.55f)
+                for (i in glowWidths.indices) {
+                    drawPath(
+                        path = archPath,
+                        color = palette.outerGlow.copy(alpha = palette.outerGlow.alpha * glowAlphas[i] / 0.55f),
+                        style = Stroke(width = glowWidths[i], cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
                 }
-            )
-            Text(
-                text = "رکعت ${PersianDate.faNum(currentRakat)} از ${PersianDate.faNum(totalRakats)}",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = palette.goldPrimary
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SajdahPill(
-                    label = "سجده ۱",
-                    active = isCompleted || currentSajdah >= 1,
-                    isCompleted = isCompleted,
-                    palette = palette
+
+                // Soft inner radial light wash behind center
+                drawPath(
+                    path = archPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(palette.nicheTop, palette.nicheBottom),
+                        startY = insetTop,
+                        endY = h - insetBottom
+                    )
                 )
-                SajdahPill(
-                    label = "سجده ۲",
-                    active = isCompleted || currentSajdah >= 2,
-                    isCompleted = isCompleted,
-                    palette = palette
+                drawPath(
+                    path = archPath,
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (palette.nicheTop.red > 0.5f) 0.36f else 0.06f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.5f, h * 0.48f),
+                        radius = w * 0.58f
+                    )
                 )
+
+                // Subtle expanding tap pulse ring when counting
+                if (pulseProgress.value > 0f && pulseProgress.value < 1f) {
+                    val p = pulseProgress.value
+                    drawCircle(
+                        color = palette.goldBorder.copy(alpha = (1f - p) * 0.42f),
+                        radius = w * (0.16f + p * 0.24f),
+                        center = Offset(w * 0.5f, h * 0.50f),
+                        style = Stroke(width = (1f - p) * 4.dp.toPx() + 1.dp.toPx())
+                    )
+                }
+
+                // Thin elegant golden outer border
+                drawPath(
+                    path = archPath,
+                    color = palette.goldBorder,
+                    style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round)
+                )
+
+                // Finer recessed inner golden hairline
+                val innerArch = buildMihrabArchPath(
+                    left = insetX + 7.dp.toPx(),
+                    right = w - insetX - 7.dp.toPx(),
+                    top = insetTop + 8.dp.toPx(),
+                    springY = h * 0.368f,
+                    bottom = h - insetBottom - 7.dp.toPx()
+                )
+                drawPath(
+                    path = innerArch,
+                    color = palette.goldBorderSoft.copy(alpha = 0.72f),
+                    style = Stroke(width = 0.9.dp.toPx(), join = StrokeJoin.Round)
+                )
+
+                // Minimal apex diamond finial on top of the arch
+                val apex = Offset(w * 0.5f, insetTop)
+                val d = 4.5.dp.toPx()
+                val finial = Path().apply {
+                    moveTo(apex.x, apex.y - d * 1.35f)
+                    lineTo(apex.x + d, apex.y)
+                    lineTo(apex.x, apex.y + d * 1.35f)
+                    lineTo(apex.x - d, apex.y)
+                    close()
+                }
+                drawPath(finial, color = palette.goldBorder)
             }
-            Spacer(modifier = Modifier.height(6.dp))
+
+            // Inner animated content switching between Initial/Completed display and Active arrows
+            AnimatedContent(
+                targetState = session.showInitialDisplay,
+                transitionSpec = {
+                    (fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.95f))
+                        .togetherWith(fadeOut(tween(180)))
+                },
+                label = "mihrabStateContent",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = archWidth * 0.14f, vertical = archHeight * 0.09f)
+            ) { showInitial ->
+                if (showInitial) {
+                    InitialMihrabContent(
+                        isCompleted = session.isCompleted,
+                        prayerNameFa = session.prayerType.labelFa,
+                        totalRakats = session.totalRakats,
+                        statusMessageFa = statusMessageFa,
+                        palette = palette
+                    )
+                } else {
+                    ActiveCountingMihrabContent(
+                        session = session,
+                        archWidth = archWidth,
+                        palette = palette
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InitialMihrabContent(
+    isCompleted: Boolean,
+    prayerNameFa: String,
+    totalRakats: Int,
+    statusMessageFa: String?,
+    palette: MihrabPalette
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Respectful typographic placeholder (no generated calligraphy bitmap is used)
             Text(
-                text = "$sajdahLabelFa  •  گام ${PersianDate.faNum(completedSteps)} از ${PersianDate.faNum(totalSteps)}",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (isCompleted) palette.completedGlow else palette.creamText.copy(alpha = 0.9f),
+                text = "الله",
+                fontSize = 84.sp,
+                lineHeight = 96.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.primaryInk.copy(alpha = 0.90f),
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(8.dp))
+
+            // Subtle gold divider accent underneath the name
+            Canvas(modifier = Modifier.size(width = 72.dp, height = 6.dp)) {
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, palette.goldBorder, Color.Transparent)
+                    ),
+                    start = Offset(0f, size.height / 2f),
+                    end = Offset(size.width, size.height / 2f),
+                    strokeWidth = 1.6.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            AnimatedVisibility(visible = isCompleted) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = palette.completionBadgeBg
+                ) {
+                    Text(
+                        text = statusMessageFa ?: "$prayerNameFa تکمیل شد؛ قبول باشد.",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.completionBadgeText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(bottom = 14.dp)
+        ) {
             Text(
-                text = hintText,
-                fontSize = 11.sp,
-                color = palette.mutedAccent,
-                textAlign = TextAlign.Center,
-                lineHeight = 16.sp,
-                maxLines = 2
+                text = "برای استفاده از رکعت شمار، صفحه را لمس نمایید.",
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.secondaryInk,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "$prayerNameFa (${PersianDate.faNum(totalRakats)} رکعت)",
+                fontSize = 12.sp,
+                color = palette.secondaryInk.copy(alpha = 0.80f),
+                textAlign = TextAlign.Center
             )
         }
     }
 }
 
 @Composable
-private fun SajdahPill(
-    label: String,
-    active: Boolean,
-    isCompleted: Boolean,
+private fun ActiveCountingMihrabContent(
+    session: RakatSession,
+    archWidth: Dp,
     palette: MihrabPalette
 ) {
-    val accent = if (isCompleted) palette.completedGlow else palette.goldPrimary
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (active) accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.16f),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (active) accent else palette.goldSoft.copy(alpha = 0.35f)
-        )
+    // Dynamically size arrows so 4 upward arrows fit comfortably side-by-side inside the niche.
+    val upArrowSize = (archWidth * 0.145f).coerceIn(34.dp, 54.dp)
+    val downArrowSize = (archWidth * 0.16f).coerceIn(38.dp, 58.dp)
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        // Upper portion: current Rakat title
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(top = 34.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Canvas(modifier = Modifier.size(7.dp)) {
-                drawCircle(color = if (active) accent else palette.mutedAccent.copy(alpha = 0.45f))
+            AnimatedContent(
+                targetState = session.rakatTitleFa,
+                transitionSpec = {
+                    (fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.92f))
+                        .togetherWith(fadeOut(tween(150)))
+                },
+                label = "rakatTitle"
+            ) { title ->
+                Text(
+                    text = title,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primaryInk,
+                    textAlign = TextAlign.Center
+                )
             }
             Text(
-                text = label,
-                fontSize = 11.sp,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                color = if (active) palette.creamText else palette.mutedAccent
+                text = "${session.prayerType.labelFa} • ${PersianDate.faNum(session.currentRakat)} از ${PersianDate.faNum(session.totalRakats)}",
+                fontSize = 12.sp,
+                color = palette.secondaryInk
             )
+        }
+
+        // Center portion: Upward arrows matching current Rakat number
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                for (index in 1..session.upArrowCount) {
+                    DirectionalArrow(
+                        isUpward = true,
+                        color = palette.rakatArrowColor,
+                        arrowSize = upArrowSize,
+                        key = "up_${session.prayerType.name}_${session.currentRakat}_$index"
+                    )
+                }
+            }
+        }
+
+        // Lower portion: Downward arrows matching current Sajdah number + Persian label
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(bottom = 18.dp)
+        ) {
+            // Subtle divider separating Rakat arrows from Sajdah arrows
+            Canvas(modifier = Modifier.size(width = 64.dp, height = 2.dp)) {
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Transparent, palette.goldBorderSoft, Color.Transparent)
+                    ),
+                    start = Offset(0f, size.height / 2f),
+                    end = Offset(size.width, size.height / 2f),
+                    strokeWidth = 1.2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (index in 1..session.downArrowCount) {
+                    DirectionalArrow(
+                        isUpward = false,
+                        color = palette.sajdahArrowColor,
+                        arrowSize = downArrowSize,
+                        key = "down_${session.prayerType.name}_${session.currentRakat}_$index"
+                    )
+                }
+            }
+
+            AnimatedContent(
+                targetState = session.sajdahLabelFa,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.94f))
+                        .togetherWith(fadeOut(tween(140)))
+                },
+                label = "sajdahLabel"
+            ) { label ->
+                Text(
+                    text = label,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.sajdahArrowColor,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
 
-private fun buildMihrabPath(
+@Composable
+private fun DirectionalArrow(
+    isUpward: Boolean,
+    color: Color,
+    arrowSize: Dp,
+    key: String
+) {
+    val scale = remember(key) { Animatable(0.45f) }
+    val alpha by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 220),
+        label = "arrowAlpha"
+    )
+    LaunchedEffect(key) {
+        scale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
+        )
+    }
+
+    Canvas(
+        modifier = Modifier
+            .size(arrowSize)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                this.alpha = alpha
+            }
+    ) {
+        val w = size.width
+        val h = size.height
+        val stroke = (w * 0.14f).coerceAtLeast(3.dp.toPx())
+        val cx = w / 2f
+
+        val shaftStartY = if (isUpward) h * 0.86f else h * 0.14f
+        val shaftEndY = if (isUpward) h * 0.16f else h * 0.84f
+        val wingY = if (isUpward) h * 0.44f else h * 0.56f
+        val wingSpan = w * 0.34f
+
+        val path = Path().apply {
+            moveTo(cx, shaftStartY)
+            lineTo(cx, shaftEndY)
+            moveTo(cx - wingSpan, wingY)
+            lineTo(cx, shaftEndY)
+            lineTo(cx + wingSpan, wingY)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+private fun buildMihrabArchPath(
     left: Float,
     right: Float,
     top: Float,
@@ -509,39 +573,25 @@ private fun buildMihrabPath(
 ): Path {
     val midX = (left + right) / 2f
     val width = right - left
+    val archHeight = springY - top
+    val cornerRadius = width * 0.045f
     return Path().apply {
-        moveTo(left, bottom)
+        moveTo(left + cornerRadius, bottom)
+        lineTo(left + cornerRadius, bottom)
+        quadraticTo(left, bottom, left, bottom - cornerRadius)
         lineTo(left, springY)
         cubicTo(
-            left, top + (springY - top) * 0.42f,
-            midX - width * 0.24f, top + (springY - top) * 0.14f,
+            left, top + archHeight * 0.42f,
+            midX - width * 0.25f, top + archHeight * 0.13f,
             midX, top
         )
         cubicTo(
-            midX + width * 0.24f, top + (springY - top) * 0.14f,
-            right, top + (springY - top) * 0.42f,
+            midX + width * 0.25f, top + archHeight * 0.13f,
+            right, top + archHeight * 0.42f,
             right, springY
         )
-        lineTo(right, bottom)
+        lineTo(right, bottom - cornerRadius)
+        quadraticTo(right, bottom, right - cornerRadius, bottom)
         close()
     }
-}
-
-private fun DrawScope.drawEightPointStar(
-    center: Offset,
-    radius: Float,
-    color: Color
-) {
-    val innerRadius = radius * 0.46f
-    val path = Path()
-    for (i in 0 until 16) {
-        val angle = (i * PI / 8.0) - (PI / 2.0)
-        val r = if (i % 2 == 0) radius else innerRadius
-        val x = center.x + cos(angle).toFloat() * r
-        val y = center.y + sin(angle).toFloat() * r
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    path.close()
-    drawPath(path = path, color = color, style = Stroke(width = 1.4.dp.toPx()))
-    drawCircle(color = color, radius = radius * 0.16f, center = center)
 }

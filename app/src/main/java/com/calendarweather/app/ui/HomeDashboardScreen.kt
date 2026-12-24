@@ -78,6 +78,7 @@ fun HomeDashboardScreen(
     val weather by viewModel.weather.collectAsState()
     val prayer by viewModel.prayer.collectAsState()
     val personalEvents by viewModel.personalEvents.collectAsState()
+    val entitlement by premiumManager.state.collectAsState()
 
     val todayJdn = remember { PersianDate.todayJdn() }
     val todayJalali = remember(todayJdn) { PersianDate.jdnToJalali(todayJdn) }
@@ -356,7 +357,7 @@ fun HomeDashboardScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                PremiumBadge(unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.ADVANCED_DASHBOARD))
+                PremiumBadge(unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.ADVANCED_DASHBOARD, entitlement))
             }
         }
 

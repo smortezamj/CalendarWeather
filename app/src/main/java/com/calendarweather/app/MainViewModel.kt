@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.data.AppSettings
+import com.calendarweather.app.data.BackupCodec
 import com.calendarweather.app.data.City
 import com.calendarweather.app.data.CityStore
 import com.calendarweather.app.data.PersonalEvent
@@ -14,6 +15,8 @@ import com.calendarweather.app.data.SettingsStore
 import com.calendarweather.app.data.WeatherStore
 import com.calendarweather.app.data.WeatherSummary
 import com.calendarweather.app.data.WidgetDay
+import com.calendarweather.app.lifestyle.LifestyleStore
+import com.calendarweather.app.notify.SmartReminderWorker
 import com.calendarweather.app.notify.WeatherNotifyWorker
 import com.calendarweather.app.weather.AirClient
 import com.calendarweather.app.weather.AirCurrent
@@ -47,6 +50,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val eventStore = PersonalEventStore(app)
     private val settingsStore = SettingsStore(app)
     private val weatherStore = WeatherStore(app)
+    private val lifestyleStore = LifestyleStore(app)
 
     data class WeatherState(
         val loading: Boolean = false,
@@ -337,22 +341,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         eventStore.save(_personalEvents.value)
     }
 
-    /** Exports personal events as JSON off the main thread. */
+    /** Exports personal events and v3.0 lifestyle data as a versioned JSON backup off the main thread. */
     fun exportEvents(uri: android.net.Uri) {
         val app = getApplication<Application>()
-        val snapshot = _personalEvents.value.toList()
+        val eventsSnapshot = _personalEvents.value.toList()
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
+                    val lifestyleSnapshot = BackupCodec.loadLifestyleFromStore(lifestyleStore)
+                    val json = BackupCodec.encode(eventsSnapshot, lifestyleSnapshot, appVersion = "3.0")
                     val stream = app.contentResolver.openOutputStream(uri)
                         ?: error("Output stream unavailable")
                     stream.use { os ->
-                        os.write(gson.toJson(snapshot).toByteArray(Charsets.UTF_8))
+                        os.write(json.toByteArray(Charsets.UTF_8))
                     }
                 }
             }
             val message = if (result.isSuccess) {
-                "پشتیبان‌گیری رویدادها انجام شد"
+                "پشتیبان‌گیری اطلاعات انجام شد"
             } else {
                 "ذخیره فایل ناموفق بود"
             }
@@ -360,7 +366,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Imports and validates personal events from JSON off the main thread. */
+    /**
+     * Imports and validates either v3.0 versioned backups (personal events + lifestyle_prefs_v3)
+     * or legacy v2.4 JSON array backups (personal events only) off the main thread.
+     */
     fun importEvents(uri: android.net.Uri) {
         val app = getApplication<Application>()
         viewModelScope.launch {
@@ -369,36 +378,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val stream = app.contentResolver.openInputStream(uri)
                         ?: error("Input stream unavailable")
                     val json = stream.use { it.readBytes().toString(Charsets.UTF_8) }
-                    require(json.length <= 2_000_000) { "Backup file too large" }
-                    val raw = gson.fromJson(json, Array<PersonalEvent?>::class.java)
-                        ?: emptyArray()
-                    raw.filterNotNull()
-                        .filter { it.title.isNotBlank() && it.month in 1..12 && it.day in 1..31 }
-                        .map { event ->
-                            event.copy(
-                                id = event.id.ifBlank { UUID.randomUUID().toString() },
-                                title = event.title.trim().take(120)
-                            )
-                        }
+                    val decoded = BackupCodec.decode(json)
+                    val existingLifestyle = BackupCodec.loadLifestyleFromStore(lifestyleStore)
+                    BackupCodec.merge(
+                        existingEvents = _personalEvents.value,
+                        existingLifestyle = existingLifestyle,
+                        incoming = decoded
+                    )
                 }
             }
-            result.onSuccess { imported ->
-                if (imported.isEmpty()) {
-                    Toast.makeText(app, "رویداد معتبری در فایل پیدا نشد", Toast.LENGTH_SHORT).show()
+            result.onSuccess { merged ->
+                if (merged.addedEventsCount == 0 && merged.addedLifestyleCount == 0) {
+                    Toast.makeText(app, "مورد جدید معتبری در فایل پیدا نشد", Toast.LENGTH_SHORT).show()
                     return@onSuccess
                 }
-                val existing = _personalEvents.value
-                val newOnes = imported.filter { candidate ->
-                    existing.none { it.id == candidate.id }
+                if (merged.addedEventsCount > 0) {
+                    _personalEvents.value = merged.personalEvents
+                    eventStore.save(merged.personalEvents)
                 }
-                val merged = existing + newOnes
-                _personalEvents.value = merged
-                eventStore.save(merged)
-                Toast.makeText(
-                    app,
-                    "${PersianDate.faNum(newOnes.size)} رویداد جدید بازیابی شد",
-                    Toast.LENGTH_SHORT
-                ).show()
+                if (!merged.isLegacyFormat && merged.addedLifestyleCount > 0) {
+                    BackupCodec.saveLifestyleToStore(lifestyleStore, merged.lifestyle)
+                    if (merged.lifestyle.smartReminders.any { it.enabled && !it.completed && it.isValidSchedule() }) {
+                        SmartReminderWorker.reconcileAll(app)
+                    }
+                }
+                val message = when {
+                    merged.addedEventsCount > 0 && merged.addedLifestyleCount > 0 ->
+                        "${PersianDate.faNum(merged.addedEventsCount)} رویداد و ${PersianDate.faNum(merged.addedLifestyleCount)} مورد دیگر بازیابی شد"
+                    merged.addedEventsCount > 0 ->
+                        "${PersianDate.faNum(merged.addedEventsCount)} رویداد جدید بازیابی شد"
+                    else ->
+                        "${PersianDate.faNum(merged.addedLifestyleCount)} مورد از داده‌های نسخه ۳.۰ بازیابی شد"
+                }
+                Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
             }.onFailure {
                 Toast.makeText(app, "خواندن فایل پشتیبان ناموفق بود", Toast.LENGTH_SHORT).show()
             }

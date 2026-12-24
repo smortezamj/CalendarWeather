@@ -51,7 +51,8 @@ fun AdvancedWeatherScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.ADVANCED_WEATHER)
+    val entitlement by premiumManager.state.collectAsState()
+    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.ADVANCED_WEATHER, entitlement)
     val city by viewModel.city.collectAsState()
     val weather by viewModel.weather.collectAsState()
     val air by viewModel.air.collectAsState()

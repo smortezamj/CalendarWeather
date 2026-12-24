@@ -32,6 +32,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -54,6 +55,7 @@ import com.calendarweather.app.lifestyle.HabitsPlannerScreen
 import com.calendarweather.app.lifestyle.SmartRemindersScreen
 import com.calendarweather.app.lifestyle.WorshipReportsScreen
 import com.calendarweather.app.notify.ReminderWorker
+import com.calendarweather.app.notify.SmartReminderWorker
 import com.calendarweather.app.notify.WeatherNotifyWorker
 import com.calendarweather.app.premium.PremiumFeature
 import com.calendarweather.app.premium.PremiumManager
@@ -121,6 +123,10 @@ class MainActivity : ComponentActivity() {
             WeatherNotifyWorker.schedule(this, forceUpdate = false)
         }
 
+        // Reconcile active per-reminder WorkManager jobs on launch/app-update
+        // and remove any legacy periodic polling work.
+        SmartReminderWorker.reconcileAll(this)
+
         setContent {
             CalendarWeatherRoot()
         }
@@ -139,6 +145,9 @@ fun CalendarWeatherRoot() {
     val viewModel: MainViewModel = viewModel()
     val settings by viewModel.settings.collectAsState()
     val premiumManager = remember { PremiumManager() }
+    DisposableEffect(premiumManager) {
+        onDispose { premiumManager.release() }
+    }
 
     CalendarWeatherTheme(
         darkTheme = when (settings.themeMode) {
@@ -313,11 +322,11 @@ fun MainApp(
                     )
                     AppRoute.About -> {
                         BackHandler(onBack = { popRoute() })
-                        AboutScreen()
+                        AboutScreen(onBack = { popRoute() })
                     }
                     AppRoute.Settings -> {
                         BackHandler(onBack = { popRoute() })
-                        SettingsScreen(viewModel)
+                        SettingsScreen(viewModel = viewModel, onBack = { popRoute() })
                     }
                     AppRoute.Premium -> PremiumScreen(
                         premiumManager = premiumManager,

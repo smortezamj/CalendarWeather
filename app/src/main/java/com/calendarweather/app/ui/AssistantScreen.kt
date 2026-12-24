@@ -25,6 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -64,7 +66,8 @@ fun AssistantScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.SMART_ASSISTANT)
+    val entitlement by premiumManager.state.collectAsState()
+    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.SMART_ASSISTANT, entitlement)
 
     Column(
         modifier = Modifier

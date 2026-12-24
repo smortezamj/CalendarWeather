@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -63,7 +66,10 @@ private val accentColors = listOf(
 private val accentNames = listOf("آبی", "سبز", "بنفش", "نارنجی", "صورتی")
 
 @Composable
-fun SettingsScreen(viewModel: MainViewModel) {
+fun SettingsScreen(
+    viewModel: MainViewModel,
+    onBack: (() -> Unit)? = null
+) {
     val settings by viewModel.settings.collectAsState()
     val context = LocalContext.current
     val notifyPermissionLauncher = rememberLauncherForActivityResult(
@@ -88,6 +94,27 @@ fun SettingsScreen(viewModel: MainViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (onBack != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.testTag("settings_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "بازگشت"
+                    )
+                }
+                Text(
+                    text = "تنظیمات",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
 
         // ---------- تم برنامه ----------
         Card(
@@ -283,7 +310,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 }
                 Spacer(modifier = Modifier.padding(6.dp))
                 Text(
-                    text = "مناسبت‌های شخصی را در فایل ذخیره کنید یا از فایل قبلی بازیابی کنید تا با تعویض گوشی از بین نروند.",
+                    text = "رویدادهای شخصی و داده‌های محلی نسخه ۳.۰ (یادآورها، گزارش‌ها، عادت‌ها و کارها) در یک فایل ذخیره می‌شوند. فایل‌های پشتیبان نسخه ۲.۴ هم قابل بازیابی هستند.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

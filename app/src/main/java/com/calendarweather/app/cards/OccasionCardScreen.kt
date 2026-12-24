@@ -10,6 +10,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -41,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
+import com.calendarweather.app.R
 import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.premium.PremiumFeature
 import com.calendarweather.app.premium.PremiumLockOverlay
@@ -80,7 +84,8 @@ private val cardTemplates = listOf(
 
 /**
  * Shareable Persian Occasion Cards module (Premium module F).
- * Uses in-memory Bitmap + Canvas + FileProvider + ACTION_SEND with zero storage permissions.
+ * Uses bundled Vazirmatn fonts + StaticLayout with explicit RTL direction
+ * + FileProvider + ACTION_SEND (zero storage permissions).
  */
 @Composable
 fun OccasionCardScreen(
@@ -91,7 +96,9 @@ fun OccasionCardScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.OCCASION_CARDS)
+    val entitlement by premiumManager.state.collectAsState()
+    val unlocked = entitlement.activeEntitlementIds.contains(PremiumManager.PLAN_ALL_ACCESS) ||
+        entitlement.activeEntitlementIds.contains(PremiumFeature.OCCASION_CARDS.id)
     val todayJalali = remember { PersianDate.jdnToJalali(PersianDate.todayJdn()) }
 
     var templateIndex by remember { mutableIntStateOf(0) }
@@ -225,12 +232,27 @@ fun OccasionCardScreen(
             ) {
                 Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("اشتراک‌گذاری تصویر کارت")
+                Text("اشتراک‌گذاری تصویر کارت (فونت وزیرمتن)")
             }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
     }
+}
+
+private fun buildRtlStaticLayout(
+    text: String,
+    paint: TextPaint,
+    widthPx: Int
+): StaticLayout {
+    val normalized = OccasionCardLayout.normalizeRtlParagraph(text)
+    return StaticLayout.Builder
+        .obtain(normalized, 0, normalized.length, paint, widthPx)
+        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+        .setTextDirection(TextDirectionHeuristics.RTL)
+        .setIncludePad(true)
+        .setLineSpacing(4f, 1.18f)
+        .build()
 }
 
 private fun shareCardBitmap(
@@ -242,57 +264,91 @@ private fun shareCardBitmap(
     sender: String
 ) {
     runCatching {
-        val width = 1080
-        val height = 740
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val spec = CardLayoutSpec()
+        val regularFont = ResourcesCompat.getFont(context, R.font.vazirmatn_regular) ?: Typeface.DEFAULT
+        val mediumFont = ResourcesCompat.getFont(context, R.font.vazirmatn_medium) ?: regularFont
+        val boldFont = ResourcesCompat.getFont(context, R.font.vazirmatn_bold) ?: regularFont
+
+        val bitmap = Bitmap.createBitmap(spec.widthPx, spec.heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
-                0f, 0f, width.toFloat(), height.toFloat(),
+                0f, 0f, spec.widthPx.toFloat(), spec.heightPx.toFloat(),
                 template.startColor.toArgb(), template.endColor.toArgb(),
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 48f, 48f, bgPaint)
+        canvas.drawRoundRect(0f, 0f, spec.widthPx.toFloat(), spec.heightPx.toFloat(), 48f, 48f, bgPaint)
 
+        // Subtle inner decorative border
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = template.textColor.copy(alpha = 0.22f).toArgb()
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+        canvas.drawRoundRect(
+            28f, 28f, spec.widthPx - 28f, spec.heightPx - 28f,
+            34f, 34f, borderPaint
+        )
+
+        val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = template.textColor.copy(alpha = 0.88f).toArgb()
+            textSize = 32f
+            typeface = mediumFont
+        }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = template.textColor.toArgb()
-            textSize = 64f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = OccasionCardLayout.adaptiveTitleTextSizePx(title.length)
+            typeface = boldFont
         }
         val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = template.textColor.toArgb()
-            textSize = 42f
+            color = template.textColor.copy(alpha = 0.96f).toArgb()
+            textSize = OccasionCardLayout.adaptiveBodyTextSizePx(message.length)
+            typeface = regularFont
         }
-        val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = template.textColor.copy(alpha = 0.85f).toArgb()
-            textSize = 34f
-            textAlign = Paint.Align.CENTER
+        val senderPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = template.textColor.copy(alpha = 0.86f).toArgb()
+            textSize = 30f
+            typeface = mediumFont
         }
 
-        canvas.drawText(dateText, width / 2f, 150f, datePaint)
+        val dateLayout = buildRtlStaticLayout(dateText, datePaint, spec.contentWidthPx)
+        val titleLayout = buildRtlStaticLayout(title, titlePaint, spec.contentWidthPx)
+        val bodyLayout = buildRtlStaticLayout(message, bodyPaint, spec.contentWidthPx)
+        val senderLayout = if (sender.isNotBlank()) {
+            buildRtlStaticLayout("از طرف: $sender", senderPaint, spec.contentWidthPx)
+        } else null
 
-        val titleLayout = StaticLayout.Builder
-            .obtain(title, 0, title.length, titlePaint, width - 160)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .build()
+        val positions = OccasionCardLayout.computeBlockPositions(
+            spec = spec,
+            dateHeightPx = dateLayout.height,
+            titleHeightPx = titleLayout.height,
+            bodyHeightPx = bodyLayout.height,
+            senderHeightPx = senderLayout?.height ?: 0
+        )
+
+        val left = spec.horizontalPaddingPx.toFloat()
         canvas.save()
-        canvas.translate(80f, 220f)
+        canvas.translate(left, positions.dateTopPx)
+        dateLayout.draw(canvas)
+        canvas.restore()
+
+        canvas.save()
+        canvas.translate(left, positions.titleTopPx)
         titleLayout.draw(canvas)
         canvas.restore()
 
-        val msgLayout = StaticLayout.Builder
-            .obtain(message, 0, message.length, bodyPaint, width - 180)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .build()
         canvas.save()
-        canvas.translate(90f, 380f)
-        msgLayout.draw(canvas)
+        canvas.translate(left, positions.bodyTopPx)
+        bodyLayout.draw(canvas)
         canvas.restore()
 
-        if (sender.isNotBlank()) {
-            canvas.drawText("از طرف: $sender", width / 2f, height - 90f, datePaint)
+        if (senderLayout != null && positions.senderTopPx != null) {
+            canvas.save()
+            canvas.translate(left, positions.senderTopPx)
+            senderLayout.draw(canvas)
+            canvas.restore()
         }
 
         val dir = File(context.cacheDir, "shared_cards").apply { mkdirs() }

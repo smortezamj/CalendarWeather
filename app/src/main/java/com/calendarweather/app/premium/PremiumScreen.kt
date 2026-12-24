@@ -302,7 +302,7 @@ fun PremiumScreen(
         PremiumFeature.entries.forEach { feature ->
             PremiumFeatureCard(
                 feature = feature,
-                unlocked = premiumManager.isFeatureUnlocked(feature),
+                unlocked = premiumManager.isFeatureUnlocked(feature, state),
                 onClick = { onOpenFeature(feature) }
             )
         }

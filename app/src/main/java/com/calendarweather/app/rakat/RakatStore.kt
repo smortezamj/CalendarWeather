@@ -2,10 +2,12 @@ package com.calendarweather.app.rakat
 
 import android.content.Context
 import com.google.gson.Gson
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
 /**
  * SharedPreferences-backed persistence for Rakat Counter settings and session state.
+ * Safely migrates or resets legacy 3-step-per-Rakat sessions to avoid misinterpreting counts.
  */
 class RakatStore(context: Context) {
 
@@ -16,31 +18,11 @@ class RakatStore(context: Context) {
         val json = prefs.getString(KEY_SETTINGS, null) ?: return RakatSettings()
         return runCatching {
             val obj = JsonParser.parseString(json).asJsonObject
-            val mode = obj.get("mode")
-                ?.takeIf { !it.isJsonNull }
-                ?.asString
-                ?.let { name -> RakatCountMode.entries.firstOrNull { it.name == name } }
-                ?: RakatCountMode.MANUAL
             val vibrationEnabled = obj.get("vibrationEnabled")
                 ?.takeIf { !it.isJsonNull }
                 ?.asBoolean
                 ?: true
-            val sensitivity = obj.get("sensitivity")
-                ?.takeIf { !it.isJsonNull }
-                ?.asString
-                ?.let { name -> RakatSensitivity.entries.firstOrNull { it.name == name } }
-                ?: RakatSensitivity.BALANCED
-            val cooldownSeconds = obj.get("cooldownSeconds")
-                ?.takeIf { !it.isJsonNull }
-                ?.asInt
-                ?.coerceIn(2, 20)
-                ?: 5
-            RakatSettings(
-                mode = mode,
-                vibrationEnabled = vibrationEnabled,
-                sensitivity = sensitivity,
-                cooldownSeconds = cooldownSeconds
-            )
+            RakatSettings(vibrationEnabled = vibrationEnabled)
         }.getOrDefault(RakatSettings())
     }
 
@@ -61,36 +43,42 @@ class RakatStore(context: Context) {
                     else -> PrayerType.DHUHR
                 }
 
+            val updatedAt = obj.get("updatedAtMillis")
+                ?.takeIf { !it.isJsonNull }
+                ?.asLong
+                ?: System.currentTimeMillis()
+
+            // Legacy sessions stored under the older 3-step-per-Rakat format cannot be mapped
+            // unambiguously to the 2-Sajdah-per-Rakat sequence, so keep only the selected prayer.
+            val storedStepsPerRakat = obj.get("stepsPerRakat")
+                ?.takeIf { !it.isJsonNull }
+                ?.asInt
+            if (storedStepsPerRakat != PrayerType.STEPS_PER_RAKAT) {
+                return@runCatching RakatSession(
+                    prayerType = prayerType,
+                    completedSteps = 0,
+                    status = RakatSessionStatus.READY,
+                    updatedAtMillis = updatedAt
+                )
+            }
+
             val rawStatus = obj.get("status")?.takeIf { !it.isJsonNull }?.asString
             val parsedStatus = rawStatus
                 ?.let { name -> RakatSessionStatus.entries.firstOrNull { it.name == name } }
                 ?: RakatSessionStatus.READY
 
-            val steps = when {
-                obj.has("completedSteps") && !obj.get("completedSteps").isJsonNull -> {
-                    obj.get("completedSteps").asInt.coerceIn(0, prayerType.totalSteps)
-                }
-                obj.has("currentRakat") && !obj.get("currentRakat").isJsonNull -> {
-                    val legacyRakat = obj.get("currentRakat").asInt.coerceIn(0, prayerType.totalRakats)
-                    if (parsedStatus == RakatSessionStatus.COMPLETED) {
-                        prayerType.totalSteps
-                    } else {
-                        (legacyRakat * PrayerType.STEPS_PER_RAKAT).coerceIn(0, prayerType.totalSteps)
-                    }
-                }
-                else -> 0
-            }
-
-            val normalizedStatus = if (steps >= prayerType.totalSteps) {
-                RakatSessionStatus.COMPLETED
-            } else {
-                parsedStatus
-            }
-
-            val updatedAt = obj.get("updatedAtMillis")
+            val steps = obj.get("completedSteps")
                 ?.takeIf { !it.isJsonNull }
-                ?.asLong
-                ?: System.currentTimeMillis()
+                ?.asInt
+                ?.coerceIn(0, prayerType.totalSteps)
+                ?: 0
+
+            val normalizedStatus = when {
+                steps >= prayerType.totalSteps -> RakatSessionStatus.COMPLETED
+                steps == 0 -> RakatSessionStatus.READY
+                parsedStatus == RakatSessionStatus.PAUSED -> RakatSessionStatus.COUNTING
+                else -> parsedStatus
+            }
 
             RakatSession(
                 prayerType = prayerType,
@@ -102,7 +90,14 @@ class RakatStore(context: Context) {
     }
 
     fun saveSession(session: RakatSession) {
-        prefs.edit().putString(KEY_SESSION, gson.toJson(session)).apply()
+        val obj = JsonObject().apply {
+            addProperty("prayerType", session.prayerType.name)
+            addProperty("completedSteps", session.completedSteps.coerceIn(0, session.totalSteps))
+            addProperty("status", session.status.name)
+            addProperty("updatedAtMillis", session.updatedAtMillis)
+            addProperty("stepsPerRakat", PrayerType.STEPS_PER_RAKAT)
+        }
+        prefs.edit().putString(KEY_SESSION, gson.toJson(obj)).apply()
     }
 
     fun clearSession() {

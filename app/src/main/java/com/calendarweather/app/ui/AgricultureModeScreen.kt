@@ -116,7 +116,8 @@ fun AgricultureModeScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.AGRICULTURE_MODE)
+    val entitlement by premiumManager.state.collectAsState()
+    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.AGRICULTURE_MODE, entitlement)
     val city by viewModel.city.collectAsState()
     val weather by viewModel.weather.collectAsState()
     val indicators = remember(weather.data?.daily) { AgricultureAnalyzer.analyze(weather.data?.daily) }

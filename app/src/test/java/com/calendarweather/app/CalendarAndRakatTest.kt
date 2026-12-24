@@ -19,65 +19,70 @@ class CalendarAndRakatTest {
     @Test
     fun maghribAcceptanceSequence() {
         assertEquals(3, PrayerType.MAGHRIB.totalRakats)
-        assertEquals(9, PrayerType.MAGHRIB.totalSteps)
+        assertEquals(6, PrayerType.MAGHRIB.totalSteps)
 
-        // Expected table from specification: (step, rakat, sajdah, isCompleted)
-        val expected = listOf(
-            Triple(0, 1, 0),
+        // Expected active steps: (tap, rakat, sajdah)
+        val expectedActive = listOf(
             Triple(1, 1, 1),
             Triple(2, 1, 2),
-            Triple(3, 2, 0),
-            Triple(4, 2, 1),
-            Triple(5, 2, 2),
-            Triple(6, 3, 0),
-            Triple(7, 3, 1),
-            Triple(8, 3, 2)
+            Triple(3, 2, 1),
+            Triple(4, 2, 2),
+            Triple(5, 3, 1)
         )
 
-        expected.forEach { (step, expectedRakat, expectedSajdah) ->
+        expectedActive.forEach { (step, expectedRakat, expectedSajdah) ->
             val session = RakatSession(
                 prayerType = PrayerType.MAGHRIB,
                 completedSteps = step,
-                status = if (step == 0) RakatSessionStatus.READY else RakatSessionStatus.COUNTING
+                status = RakatSessionStatus.COUNTING
             )
             assertEquals("Rakat mismatch at step $step", expectedRakat, session.currentRakat)
             assertEquals("Sajdah mismatch at step $step", expectedSajdah, session.currentSajdah)
+            assertEquals("Up arrows mismatch at step $step", expectedRakat, session.upArrowCount)
+            assertEquals("Down arrows mismatch at step $step", expectedSajdah, session.downArrowCount)
             assertFalse("Should not be completed at step $step", session.isCompleted)
         }
 
-        // Step 9: Completed (must stay at Rakat 3, never Rakat 4)
+        // Step 6: Completed (Rakat 3, Sajdah 2; returns to initial display with 0 arrows)
         val completed = RakatSession(
             prayerType = PrayerType.MAGHRIB,
-            completedSteps = 9,
+            completedSteps = 6,
             status = RakatSessionStatus.COMPLETED
         )
         assertTrue(completed.isCompleted)
         assertEquals(3, completed.currentRakat)
         assertEquals(2, completed.currentSajdah)
+        assertEquals(0, completed.upArrowCount)
+        assertEquals(0, completed.downArrowCount)
+        assertTrue(completed.showInitialDisplay)
         assertEquals(0, completed.remainingSteps)
         assertEquals(1f, completed.progressFraction, 0.0001f)
     }
 
     @Test
-    fun existingFourPrayersUnchanged() {
+    fun existingFourPrayersUseTwoSajdahsPerRakat() {
         assertEquals(2, PrayerType.FAJR.totalRakats)
-        assertEquals(6, PrayerType.FAJR.totalSteps)
+        assertEquals(4, PrayerType.FAJR.totalSteps)
         assertEquals(4, PrayerType.DHUHR.totalRakats)
-        assertEquals(12, PrayerType.DHUHR.totalSteps)
+        assertEquals(8, PrayerType.DHUHR.totalSteps)
         assertEquals(4, PrayerType.ASR.totalRakats)
-        assertEquals(12, PrayerType.ASR.totalSteps)
+        assertEquals(8, PrayerType.ASR.totalSteps)
         assertEquals(4, PrayerType.ISHA.totalRakats)
-        assertEquals(12, PrayerType.ISHA.totalSteps)
+        assertEquals(8, PrayerType.ISHA.totalSteps)
     }
 
     @Test
-    fun maghribResetReturnsToRakatOneSajdahZero() {
+    fun maghribResetReturnsToInitialIdleState() {
         val reset = RakatSession(prayerType = PrayerType.MAGHRIB)
-        assertEquals(1, reset.currentRakat)
+        assertTrue(reset.isIdle)
+        assertTrue(reset.showInitialDisplay)
+        assertEquals(0, reset.currentRakat)
         assertEquals(0, reset.currentSajdah)
+        assertEquals(0, reset.upArrowCount)
+        assertEquals(0, reset.downArrowCount)
         assertEquals(RakatSessionStatus.READY, reset.status)
-        assertEquals(9, reset.remainingSteps)
-        assertEquals("ثبت نشده", reset.sajdahLabelFa)
+        assertEquals(6, reset.remainingSteps)
+        assertEquals("آماده شروع", reset.sajdahLabelFa)
     }
 
     // ---------------- PART B: RELIGIOUS EVENTS & DATE CONVERSION TESTS ----------------

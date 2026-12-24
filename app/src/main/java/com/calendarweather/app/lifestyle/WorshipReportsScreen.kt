@@ -22,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,7 +51,8 @@ fun WorshipReportsScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.WORSHIP_REPORTS)
+    val entitlement by premiumManager.state.collectAsState()
+    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.WORSHIP_REPORTS, entitlement)
     val store = remember(context) { LifestyleStore(context) }
     val todayJdn = remember { PersianDate.todayJdn() }
     var records by remember { mutableStateOf(store.loadWorshipRecords()) }
