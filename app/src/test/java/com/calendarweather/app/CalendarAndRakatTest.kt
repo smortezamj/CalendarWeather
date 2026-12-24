@@ -43,20 +43,27 @@ class CalendarAndRakatTest {
             assertFalse("Should not be completed at step $step", session.isCompleted)
         }
 
-        // Step 6: Completed (Rakat 3, Sajdah 2; returns to initial display with 0 arrows)
+        // Step 6: Final Sajdah completed (Rakat 3, Sajdah 2; "تقبل الله" not shown yet)
         val completed = RakatSession(
             prayerType = PrayerType.MAGHRIB,
             completedSteps = 6,
             status = RakatSessionStatus.COMPLETED
         )
         assertTrue(completed.isCompleted)
+        assertFalse(completed.showCompletionPhrase)
         assertEquals(3, completed.currentRakat)
         assertEquals(2, completed.currentSajdah)
-        assertEquals(0, completed.upArrowCount)
-        assertEquals(0, completed.downArrowCount)
-        assertTrue(completed.showInitialDisplay)
+        assertEquals(3, completed.upArrowCount)
+        assertEquals(2, completed.downArrowCount)
         assertEquals(0, completed.remainingSteps)
         assertEquals(1f, completed.progressFraction, 0.0001f)
+
+        // After the separate acknowledgment tap, "تقبل الله" is shown with 0 arrows
+        val acknowledged = completed.copy(completionPhraseShown = true)
+        assertTrue(acknowledged.showCompletionPhrase)
+        assertEquals(0, acknowledged.upArrowCount)
+        assertEquals(0, acknowledged.downArrowCount)
+        assertEquals("تقبل الله", acknowledged.sajdahLabelFa)
     }
 
     @Test

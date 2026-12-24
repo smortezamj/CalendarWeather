@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * ViewModel for the Prayer Rakat Counter ("رکعت‌شمار").
- * Delegates all counting, debouncing, completion protection, reset, and prayer-switch
+ * Delegates all counting, debouncing, completion acknowledgment, reset, and prayer-switch
  * guard logic to [RakatStateMachine].
  */
 class RakatViewModel(app: Application) : AndroidViewModel(app) {
@@ -41,10 +41,11 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Handles a tap on the main Mihrab area.
-     * - During idle/counting: advances by 1 Sajdah with anti-bounce debounce.
-     * - On completion: completes the prayer and returns the Mihrab to the initial display.
-     * - After completion cooldown: a deliberate fresh tap begins a new session of the same prayer.
+     * Handles a tap on the main Mihrab area:
+     * - Idle/Counting: advances by 1 Sajdah with anti-bounce debounce.
+     * - Final Sajdah: completes counting without displaying "تقبل الله" yet.
+     * - Next separate tap: reveals "تقبل الله" without changing counts or starting a new prayer.
+     * - Further taps while "تقبل الله" is shown: ignored.
      */
     fun onMihrabTap() {
         val state = _uiState.value
@@ -53,19 +54,11 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        val result = if (state.session.isCompleted) {
-            RakatStateMachine.startFreshFromTapAfterCompletion(
-                session = state.session,
-                nowMillis = now,
-                completedAtMillis = state.completedAtMillis
-            )
-        } else {
-            RakatStateMachine.onTap(
-                session = state.session,
-                nowMillis = now,
-                lastTapTimestampMillis = state.lastTapTimestampMillis
-            )
-        }
+        val result = RakatStateMachine.onTap(
+            session = state.session,
+            nowMillis = now,
+            lastTapTimestampMillis = state.lastTapTimestampMillis
+        )
 
         if (!result.accepted) return
 
@@ -73,17 +66,16 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = state.copy(
             session = result.session,
             lastTapTimestampMillis = result.lastTapTimestampMillis,
-            completedAtMillis = if (result.completedNow) now else 0L,
             countPulseId = state.countPulseId + 1L,
-            statusMessageFa = if (result.completedNow) {
-                "${result.session.prayerType.labelFa} تکمیل شد؛ قبول باشد."
+            statusMessageFa = if (result.completionPhraseShownNow) {
+                RakatSession.COMPLETION_PHRASE_FA
             } else {
                 null
             }
         )
 
         if (state.settings.vibrationEnabled) {
-            vibrate(isCompletion = result.completedNow)
+            vibrate(isCompletion = result.completedNow || result.completionPhraseShownNow)
         }
     }
 
@@ -176,6 +168,7 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
                 prayerType = prayerType,
                 completedSteps = 0,
                 status = RakatSessionStatus.READY,
+                completionPhraseShown = false,
                 updatedAtMillis = System.currentTimeMillis()
             ),
             clearStorage = true
@@ -197,7 +190,6 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = _uiState.value.copy(
             session = session,
             lastTapTimestampMillis = 0L,
-            completedAtMillis = 0L,
             pendingPrayerChange = null,
             showResetConfirm = false,
             showResumePrompt = false,

@@ -11,9 +11,12 @@ import org.junit.Test
 
 /**
  * Comprehensive verification of all Rakat Counter state machine rules:
+ * - Initial idle phrase is "بسم الله".
  * - Exact tap counts for all 5 daily prayers (2 Sajdahs per Rakat).
- * - Arrow counts matching current Rakat and Sajdah.
- * - Completed sessions ignore extra taps and never restart on the completing tap.
+ * - Arrow counts match current Rakat and Sajdah.
+ * - Final Sajdah completes counting without showing "تقبل الله" yet.
+ * - One additional separate tap displays "تقبل الله" without changing counts or starting a new prayer.
+ * - Further taps after "تقبل الله" are strictly ignored.
  * - Reset and active prayer-switch confirmation guards.
  * - Anti-bounce debounce protection against rapid double-taps.
  */
@@ -26,6 +29,7 @@ class RakatStateMachineTest {
             session = session,
             accepted = false,
             completedNow = false,
+            completionPhraseShownNow = false,
             lastTapTimestampMillis = 0L
         )
         for (i in 0 until tapCount) {
@@ -38,9 +42,14 @@ class RakatStateMachineTest {
     }
 
     @Test
-    fun test01_fajrCompletesAfterExactlyFourTaps() {
+    fun test01_fajrCompletesAfterExactlyFourTapsWithoutShowingPhraseYet() {
+        val initial = RakatSession(prayerType = PrayerType.FAJR)
+        assertTrue(initial.showInitialDisplay)
+        assertEquals("بسم الله", RakatSession.INITIAL_PHRASE_FA)
+
         val afterThree = runTaps(PrayerType.FAJR, 3)
         assertFalse(afterThree.session.isCompleted)
+        assertFalse(afterThree.session.showCompletionPhrase)
         assertEquals(3, afterThree.session.completedSteps)
 
         val afterFour = RakatStateMachine.onTap(
@@ -50,10 +59,11 @@ class RakatStateMachineTest {
         )
         assertTrue(afterFour.accepted)
         assertTrue(afterFour.completedNow)
+        assertFalse(afterFour.completionPhraseShownNow)
         assertTrue(afterFour.session.isCompleted)
+        assertFalse(afterFour.session.showCompletionPhrase)
         assertEquals(RakatSessionStatus.COMPLETED, afterFour.session.status)
         assertEquals(4, afterFour.session.completedSteps)
-        assertTrue(afterFour.session.showInitialDisplay)
     }
 
     @Test
@@ -65,6 +75,7 @@ class RakatStateMachineTest {
         val afterEight = runTaps(PrayerType.DHUHR, 8)
         assertTrue(afterEight.completedNow)
         assertTrue(afterEight.session.isCompleted)
+        assertFalse(afterEight.session.showCompletionPhrase)
         assertEquals(8, afterEight.session.completedSteps)
     }
 
@@ -76,6 +87,7 @@ class RakatStateMachineTest {
         val afterEight = runTaps(PrayerType.ASR, 8)
         assertTrue(afterEight.completedNow)
         assertTrue(afterEight.session.isCompleted)
+        assertFalse(afterEight.session.showCompletionPhrase)
         assertEquals(8, afterEight.session.completedSteps)
     }
 
@@ -87,6 +99,7 @@ class RakatStateMachineTest {
         val afterSix = runTaps(PrayerType.MAGHRIB, 6)
         assertTrue(afterSix.completedNow)
         assertTrue(afterSix.session.isCompleted)
+        assertFalse(afterSix.session.showCompletionPhrase)
         assertEquals(6, afterSix.session.completedSteps)
     }
 
@@ -98,6 +111,7 @@ class RakatStateMachineTest {
         val afterEight = runTaps(PrayerType.ISHA, 8)
         assertTrue(afterEight.completedNow)
         assertTrue(afterEight.session.isCompleted)
+        assertFalse(afterEight.session.showCompletionPhrase)
         assertEquals(8, afterEight.session.completedSteps)
     }
 
@@ -110,7 +124,7 @@ class RakatStateMachineTest {
             "سجده اول", "سجده دوم",
             "سجده اول", "سجده دوم",
             "سجده اول", "سجده دوم",
-            "سجده اول"
+            "سجده اول", "سجده دوم"
         )
         for ((index, label) in expectedLabels.withIndex()) {
             val res = RakatStateMachine.onTap(session, nowMillis = 1_000L + index * 1_000L, lastTapTimestampMillis = lastTap)
@@ -119,10 +133,9 @@ class RakatStateMachineTest {
             val expectedSajdah = (index % 2) + 1
             assertEquals("Wrong Sajdah at tap ${index + 1}", expectedSajdah, session.currentSajdah)
             assertEquals("Wrong Sajdah label at tap ${index + 1}", label, session.sajdahLabelFa)
+            assertFalse("Completion phrase must not appear on counting tap ${index + 1}", session.showCompletionPhrase)
         }
-        val finalRes = RakatStateMachine.onTap(session, nowMillis = 9_000L, lastTapTimestampMillis = lastTap)
-        assertEquals(2, finalRes.session.currentSajdah)
-        assertTrue(finalRes.session.isCompleted)
+        assertTrue(session.isCompleted)
     }
 
     @Test
@@ -130,7 +143,7 @@ class RakatStateMachineTest {
         var session = RakatSession(prayerType = PrayerType.DHUHR)
         assertEquals(0, session.upArrowCount)
 
-        val expectedRakats = listOf(1, 1, 2, 2, 3, 3, 4)
+        val expectedRakats = listOf(1, 1, 2, 2, 3, 3, 4, 4)
         var lastTap = 0L
         expectedRakats.forEachIndexed { idx, expectedRakat ->
             val res = RakatStateMachine.onTap(session, nowMillis = 1_000L + idx * 1_000L, lastTapTimestampMillis = lastTap)
@@ -140,10 +153,10 @@ class RakatStateMachineTest {
             assertEquals("Upward arrows mismatch at tap ${idx + 1}", expectedRakat, session.upArrowCount)
         }
 
-        // Upon completion, display returns to initial idle view with 0 arrows.
-        val done = RakatStateMachine.onTap(session, nowMillis = 10_000L, lastTapTimestampMillis = lastTap)
-        assertTrue(done.session.isCompleted)
-        assertEquals(0, done.session.upArrowCount)
+        // Separate tap reveals "تقبل الله" with 0 upward arrows.
+        val phraseStep = RakatStateMachine.onTap(session, nowMillis = 10_000L, lastTapTimestampMillis = lastTap)
+        assertTrue(phraseStep.session.showCompletionPhrase)
+        assertEquals(0, phraseStep.session.upArrowCount)
     }
 
     @Test
@@ -151,7 +164,7 @@ class RakatStateMachineTest {
         var session = RakatSession(prayerType = PrayerType.MAGHRIB)
         assertEquals(0, session.downArrowCount)
 
-        val expectedSajdahs = listOf(1, 2, 1, 2, 1)
+        val expectedSajdahs = listOf(1, 2, 1, 2, 1, 2)
         var lastTap = 0L
         expectedSajdahs.forEachIndexed { idx, expectedSajdah ->
             val res = RakatStateMachine.onTap(session, nowMillis = 1_000L + idx * 1_000L, lastTapTimestampMillis = lastTap)
@@ -161,45 +174,57 @@ class RakatStateMachineTest {
             assertEquals("Downward arrows mismatch at tap ${idx + 1}", expectedSajdah, session.downArrowCount)
         }
 
-        // Upon completion, display returns to initial idle view with 0 downward arrows.
-        val done = RakatStateMachine.onTap(session, nowMillis = 8_000L, lastTapTimestampMillis = lastTap)
-        assertTrue(done.session.isCompleted)
-        assertEquals(0, done.session.downArrowCount)
+        // Separate tap reveals "تقبل الله" with 0 downward arrows.
+        val phraseStep = RakatStateMachine.onTap(session, nowMillis = 8_000L, lastTapTimestampMillis = lastTap)
+        assertTrue(phraseStep.session.showCompletionPhrase)
+        assertEquals(0, phraseStep.session.downArrowCount)
     }
 
     @Test
-    fun test09_noAdditionalTapChangesCompletedSession() {
+    fun test09_separateTapShowsTaqabbalAllahWithoutIncrementOrRestartAndIgnoresFurtherTaps() {
         val completed = runTaps(PrayerType.FAJR, 4)
         assertTrue(completed.session.isCompleted)
+        assertFalse(completed.session.showCompletionPhrase)
 
-        val extra1 = RakatStateMachine.onTap(
-            completed.session,
-            nowMillis = completed.lastTapTimestampMillis + 5_000L,
-            lastTapTimestampMillis = completed.lastTapTimestampMillis
-        )
-        assertFalse(extra1.accepted)
-        assertFalse(extra1.completedNow)
-        assertEquals(completed.session, extra1.session)
-
-        // Same tap / within cooldown cannot restart a new session.
-        val immediateRestart = RakatStateMachine.startFreshFromTapAfterCompletion(
+        // Rapid accidental tap right after final Sajdah is debounced and does not show phrase yet.
+        val bounce = RakatStateMachine.onTap(
             completed.session,
             nowMillis = completed.lastTapTimestampMillis + 200L,
-            completedAtMillis = completed.lastTapTimestampMillis
+            lastTapTimestampMillis = completed.lastTapTimestampMillis
         )
-        assertFalse(immediateRestart.accepted)
-        assertTrue(immediateRestart.session.isCompleted)
+        assertFalse(bounce.accepted)
+        assertFalse(bounce.session.showCompletionPhrase)
 
-        // Deliberate fresh tap after cooldown starts Rakat 1, Sajdah 1.
-        val deliberateRestart = RakatStateMachine.startFreshFromTapAfterCompletion(
+        // One separate debounced tap reveals EXACT phrase "تقبل الله".
+        val acknowledge = RakatStateMachine.onTap(
             completed.session,
-            nowMillis = completed.lastTapTimestampMillis + RakatStateMachine.COMPLETION_RESTART_COOLDOWN_MILLIS + 100L,
-            completedAtMillis = completed.lastTapTimestampMillis
+            nowMillis = completed.lastTapTimestampMillis + RakatStateMachine.TAP_DEBOUNCE_MILLIS,
+            lastTapTimestampMillis = completed.lastTapTimestampMillis
         )
-        assertTrue(deliberateRestart.accepted)
-        assertEquals(1, deliberateRestart.session.completedSteps)
-        assertEquals(1, deliberateRestart.session.currentRakat)
-        assertEquals(1, deliberateRestart.session.currentSajdah)
+        assertTrue(acknowledge.accepted)
+        assertTrue(acknowledge.completionPhraseShownNow)
+        assertTrue(acknowledge.session.showCompletionPhrase)
+        assertEquals("تقبل الله", acknowledge.session.sajdahLabelFa)
+        assertFalse(acknowledge.session.sajdahLabelFa.contains("قبول باشد"))
+        // Must NOT increment Rakat or Sajdah or start a new prayer.
+        assertEquals(4, acknowledge.session.completedSteps)
+        assertEquals(2, acknowledge.session.currentRakat)
+        assertEquals(2, acknowledge.session.currentSajdah)
+        assertEquals(RakatSessionStatus.COMPLETED, acknowledge.session.status)
+        assertEquals(PrayerType.FAJR, acknowledge.session.prayerType)
+        assertEquals(0, acknowledge.session.upArrowCount)
+        assertEquals(0, acknowledge.session.downArrowCount)
+
+        // Any further taps after "تقبل الله" are strictly ignored.
+        val extra = RakatStateMachine.onTap(
+            acknowledge.session,
+            nowMillis = acknowledge.lastTapTimestampMillis + 5_000L,
+            lastTapTimestampMillis = acknowledge.lastTapTimestampMillis
+        )
+        assertFalse(extra.accepted)
+        assertFalse(extra.completedNow)
+        assertFalse(extra.completionPhraseShownNow)
+        assertEquals(acknowledge.session, extra.session)
     }
 
     @Test
@@ -207,18 +232,17 @@ class RakatStateMachineTest {
         val active = runTaps(PrayerType.DHUHR, 3).session
         assertTrue(active.isActive)
 
-        // Unconfirmed reset on active session MUST require confirmation and preserve progress.
         val unconfirmed = RakatStateMachine.requestReset(active, confirmed = false)
         assertTrue(unconfirmed.requiresConfirmation)
         assertFalse(unconfirmed.changed)
         assertEquals(3, unconfirmed.session.completedSteps)
 
-        // Confirmed reset returns cleanly to initial idle state.
         val confirmed = RakatStateMachine.requestReset(active, confirmed = true, nowMillis = 9_999L)
         assertFalse(confirmed.requiresConfirmation)
         assertTrue(confirmed.changed)
         assertTrue(confirmed.session.isIdle)
         assertTrue(confirmed.session.showInitialDisplay)
+        assertFalse(confirmed.session.completionPhraseShown)
         assertEquals(PrayerType.DHUHR, confirmed.session.prayerType)
         assertEquals(0, confirmed.session.completedSteps)
         assertEquals(0, confirmed.session.upArrowCount)
@@ -231,20 +255,17 @@ class RakatStateMachineTest {
         val active = runTaps(PrayerType.DHUHR, 4).session
         assertTrue(active.isActive)
 
-        // Tapping same prayer is a harmless no-op.
         val samePrayer = RakatStateMachine.requestPrayerChange(active, PrayerType.DHUHR, confirmed = false)
         assertFalse(samePrayer.requiresConfirmation)
         assertFalse(samePrayer.changed)
         assertEquals(4, samePrayer.session.completedSteps)
 
-        // Tapping another prayer without confirmation MUST guard progress.
         val blocked = RakatStateMachine.requestPrayerChange(active, PrayerType.MAGHRIB, confirmed = false)
         assertTrue(blocked.requiresConfirmation)
         assertFalse(blocked.changed)
         assertEquals(PrayerType.DHUHR, blocked.session.prayerType)
         assertEquals(4, blocked.session.completedSteps)
 
-        // Confirming switches cleanly to the selected prayer at idle state.
         val switched = RakatStateMachine.requestPrayerChange(active, PrayerType.MAGHRIB, confirmed = true, nowMillis = 8_000L)
         assertFalse(switched.requiresConfirmation)
         assertTrue(switched.changed)
@@ -252,17 +273,20 @@ class RakatStateMachineTest {
         assertEquals(0, switched.session.completedSteps)
         assertTrue(switched.session.isIdle)
 
-        // Switching freely when idle or completed requires no confirmation.
         val idleSwitch = RakatStateMachine.requestPrayerChange(RakatSession(prayerType = PrayerType.FAJR), PrayerType.ASR)
         assertFalse(idleSwitch.requiresConfirmation)
         assertTrue(idleSwitch.changed)
         assertEquals(PrayerType.ASR, idleSwitch.session.prayerType)
 
-        val completedSession = runTaps(PrayerType.FAJR, 4).session
-        val completedSwitch = RakatStateMachine.requestPrayerChange(completedSession, PrayerType.ISHA)
+        // Switching after completion ("تقبل الله") works cleanly with no confirmation.
+        val afterPhrase = runTaps(PrayerType.FAJR, 5).session
+        assertTrue(afterPhrase.showCompletionPhrase)
+        val completedSwitch = RakatStateMachine.requestPrayerChange(afterPhrase, PrayerType.ISHA)
         assertFalse(completedSwitch.requiresConfirmation)
         assertTrue(completedSwitch.changed)
         assertEquals(PrayerType.ISHA, completedSwitch.session.prayerType)
+        assertTrue(completedSwitch.session.isIdle)
+        assertFalse(completedSwitch.session.completionPhraseShown)
     }
 
     @Test
@@ -272,7 +296,6 @@ class RakatStateMachineTest {
         assertTrue(first.accepted)
         assertEquals(1, first.session.completedSteps)
 
-        // Rapid taps inside 600ms debounce window are all rejected.
         val bounce1 = RakatStateMachine.onTap(first.session, nowMillis = 1_050L, lastTapTimestampMillis = first.lastTapTimestampMillis)
         val bounce2 = RakatStateMachine.onTap(bounce1.session, nowMillis = 1_300L, lastTapTimestampMillis = bounce1.lastTapTimestampMillis)
         val bounce3 = RakatStateMachine.onTap(bounce2.session, nowMillis = 1_599L, lastTapTimestampMillis = bounce2.lastTapTimestampMillis)
@@ -282,7 +305,6 @@ class RakatStateMachineTest {
         assertFalse(bounce3.accepted)
         assertEquals(1, bounce3.session.completedSteps)
 
-        // Tap once debounce window expires advances by exactly 1 step.
         val valid = RakatStateMachine.onTap(bounce3.session, nowMillis = 1_600L, lastTapTimestampMillis = bounce3.lastTapTimestampMillis)
         assertTrue(valid.accepted)
         assertEquals(2, valid.session.completedSteps)

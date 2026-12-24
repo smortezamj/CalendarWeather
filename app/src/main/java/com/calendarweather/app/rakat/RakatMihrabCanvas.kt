@@ -1,7 +1,6 @@
 package com.calendarweather.app.rakat
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -11,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -27,9 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -40,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -124,20 +119,25 @@ fun mihrabPalette(isDark: Boolean): MihrabPalette = if (isDark) {
     )
 }
 
+private enum class MihrabDisplayMode {
+    INITIAL,
+    COUNTING,
+    COMPLETION_PHRASE
+}
+
 /**
  * Large architectural Mihrab niche for the Prayer Rakat Counter.
- * - Light gray interior with thin golden border and soft white ambient glow.
- * - Idle / Completed state: displays respectful centered "الله" typographic placeholder
- *   (no calligraphy artwork bitmap is bundled in this repository) and instruction text.
- * - Active state: displays current Rakat title near the top, upward arrows matching
- *   [RakatSession.upArrowCount] in the center, downward arrows matching
- *   [RakatSession.downArrowCount] below, and exact Persian Sajdah label ("سجده اول"/"سجده دوم").
+ * - Initial idle state: centered "بسم الله" typographic placeholder and instruction text.
+ * - Active counting (including right after the final Sajdah tap before acknowledgment):
+ *   current Rakat title near the top, upward arrows matching [RakatSession.upArrowCount],
+ *   downward arrows matching [RakatSession.downArrowCount], and "سجده اول"/"سجده دوم".
+ * - Completion phrase state (after one additional separate tap): centered "تقبل الله", 0 arrows.
  */
 @Composable
 fun RakatMihrabCanvas(
     session: RakatSession,
     countPulseId: Long,
-    statusMessageFa: String?,
+    @Suppress("UNUSED_PARAMETER") statusMessageFa: String?,
     palette: MihrabPalette,
     onTapCount: () -> Unit,
     modifier: Modifier = Modifier
@@ -153,13 +153,24 @@ fun RakatMihrabCanvas(
         }
     }
 
+    val displayMode = when {
+        session.isIdle -> MihrabDisplayMode.INITIAL
+        session.showCompletionPhrase -> MihrabDisplayMode.COMPLETION_PHRASE
+        else -> MihrabDisplayMode.COUNTING
+    }
+
     val interactionSource = remember { MutableInteractionSource() }
-    val accessibilityText = if (session.isActive) {
-        "محراب رکعت‌شمار؛ ${session.prayerType.labelFa}، ${session.rakatTitleFa}، ${session.sajdahLabelFa}. برای ثبت گام بعدی لمس کنید"
-    } else if (session.isCompleted) {
-        "محراب رکعت‌شمار؛ ${session.prayerType.labelFa} تکمیل شد. برای شروع مجدد لمس کنید"
-    } else {
-        "محراب رکعت‌شمار؛ ${session.prayerType.labelFa}. برای شروع شمارش صفحه را لمس نمایید"
+    val accessibilityText = when (displayMode) {
+        MihrabDisplayMode.INITIAL ->
+            "محراب رکعت‌شمار؛ ${RakatSession.INITIAL_PHRASE_FA}، ${session.prayerType.labelFa}. برای شروع شمارش صفحه را لمس نمایید"
+        MihrabDisplayMode.COMPLETION_PHRASE ->
+            "محراب رکعت‌شمار؛ ${RakatSession.COMPLETION_PHRASE_FA}، ${session.prayerType.labelFa}"
+        MihrabDisplayMode.COUNTING ->
+            if (session.isCompleted) {
+                "محراب رکعت‌شمار؛ ${session.prayerType.labelFa}، ${session.rakatTitleFa}، ${session.sajdahLabelFa}. برای پایان نماز صفحه را لمس نمایید"
+            } else {
+                "محراب رکعت‌شمار؛ ${session.prayerType.labelFa}، ${session.rakatTitleFa}، ${session.sajdahLabelFa}. برای ثبت گام بعدی لمس کنید"
+            }
     }
 
     BoxWithConstraints(
@@ -185,7 +196,6 @@ fun RakatMihrabCanvas(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            // Architectural Mihrab background: soft white glow, light gray niche, thin gold border.
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -212,7 +222,7 @@ fun RakatMihrabCanvas(
                     )
                 }
 
-                // Soft inner radial light wash behind center
+                // Light gray niche interior
                 drawPath(
                     path = archPath,
                     brush = Brush.verticalGradient(
@@ -233,7 +243,7 @@ fun RakatMihrabCanvas(
                     )
                 )
 
-                // Subtle expanding tap pulse ring when counting
+                // Subtle expanding tap pulse ring on accepted taps
                 if (pulseProgress.value > 0f && pulseProgress.value < 1f) {
                     val p = pulseProgress.value
                     drawCircle(
@@ -278,9 +288,8 @@ fun RakatMihrabCanvas(
                 drawPath(finial, color = palette.goldBorder)
             }
 
-            // Inner animated content switching between Initial/Completed display and Active arrows
             AnimatedContent(
-                targetState = session.showInitialDisplay,
+                targetState = displayMode,
                 transitionSpec = {
                     (fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.95f))
                         .togetherWith(fadeOut(tween(180)))
@@ -289,19 +298,21 @@ fun RakatMihrabCanvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = archWidth * 0.14f, vertical = archHeight * 0.09f)
-            ) { showInitial ->
-                if (showInitial) {
-                    InitialMihrabContent(
-                        isCompleted = session.isCompleted,
+            ) { mode ->
+                when (mode) {
+                    MihrabDisplayMode.INITIAL -> InitialMihrabContent(
                         prayerNameFa = session.prayerType.labelFa,
                         totalRakats = session.totalRakats,
-                        statusMessageFa = statusMessageFa,
                         palette = palette
                     )
-                } else {
-                    ActiveCountingMihrabContent(
+                    MihrabDisplayMode.COUNTING -> ActiveCountingMihrabContent(
                         session = session,
                         archWidth = archWidth,
+                        palette = palette
+                    )
+                    MihrabDisplayMode.COMPLETION_PHRASE -> CompletionPhraseMihrabContent(
+                        prayerNameFa = session.prayerType.labelFa,
+                        totalRakats = session.totalRakats,
                         palette = palette
                     )
                 }
@@ -312,10 +323,8 @@ fun RakatMihrabCanvas(
 
 @Composable
 private fun InitialMihrabContent(
-    isCompleted: Boolean,
     prayerNameFa: String,
     totalRakats: Int,
-    statusMessageFa: String?,
     palette: MihrabPalette
 ) {
     Column(
@@ -327,20 +336,18 @@ private fun InitialMihrabContent(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Respectful typographic placeholder (no generated calligraphy bitmap is used)
             Text(
-                text = "الله",
-                fontSize = 84.sp,
-                lineHeight = 96.sp,
+                text = RakatSession.INITIAL_PHRASE_FA,
+                fontSize = 54.sp,
+                lineHeight = 68.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.primaryInk.copy(alpha = 0.90f),
+                color = palette.primaryInk.copy(alpha = 0.92f),
                 textAlign = TextAlign.Center
             )
 
-            // Subtle gold divider accent underneath the name
-            Canvas(modifier = Modifier.size(width = 72.dp, height = 6.dp)) {
+            Canvas(modifier = Modifier.size(width = 76.dp, height = 6.dp)) {
                 drawLine(
                     brush = Brush.horizontalGradient(
                         colors = listOf(Color.Transparent, palette.goldBorder, Color.Transparent)
@@ -350,22 +357,6 @@ private fun InitialMihrabContent(
                     strokeWidth = 1.6.dp.toPx(),
                     cap = StrokeCap.Round
                 )
-            }
-
-            AnimatedVisibility(visible = isCompleted) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = palette.completionBadgeBg
-                ) {
-                    Text(
-                        text = statusMessageFa ?: "$prayerNameFa تکمیل شد؛ قبول باشد.",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.completionBadgeText,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
-                }
             }
         }
 
@@ -393,12 +384,66 @@ private fun InitialMihrabContent(
 }
 
 @Composable
+private fun CompletionPhraseMihrabContent(
+    prayerNameFa: String,
+    totalRakats: Int,
+    palette: MihrabPalette
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = RakatSession.COMPLETION_PHRASE_FA,
+                fontSize = 54.sp,
+                lineHeight = 68.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.primaryInk.copy(alpha = 0.94f),
+                textAlign = TextAlign.Center
+            )
+
+            Canvas(modifier = Modifier.size(width = 76.dp, height = 6.dp)) {
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, palette.goldBorder, Color.Transparent)
+                    ),
+                    start = Offset(0f, size.height / 2f),
+                    end = Offset(size.width, size.height / 2f),
+                    strokeWidth = 1.6.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(bottom = 14.dp)
+        ) {
+            Text(
+                text = "$prayerNameFa (${PersianDate.faNum(totalRakats)} رکعت)",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.secondaryInk,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
 private fun ActiveCountingMihrabContent(
     session: RakatSession,
     archWidth: Dp,
     palette: MihrabPalette
 ) {
-    // Dynamically size arrows so 4 upward arrows fit comfortably side-by-side inside the niche.
     val upArrowSize = (archWidth * 0.145f).coerceIn(34.dp, 54.dp)
     val downArrowSize = (archWidth * 0.16f).coerceIn(38.dp, 58.dp)
 
@@ -437,33 +482,27 @@ private fun ActiveCountingMihrabContent(
         }
 
         // Center portion: Upward arrows matching current Rakat number
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                for (index in 1..session.upArrowCount) {
-                    DirectionalArrow(
-                        isUpward = true,
-                        color = palette.rakatArrowColor,
-                        arrowSize = upArrowSize,
-                        key = "up_${session.prayerType.name}_${session.currentRakat}_$index"
-                    )
-                }
+            for (index in 1..session.upArrowCount) {
+                DirectionalArrow(
+                    isUpward = true,
+                    color = palette.rakatArrowColor,
+                    arrowSize = upArrowSize,
+                    key = "up_${session.prayerType.name}_${session.currentRakat}_$index"
+                )
             }
         }
 
         // Lower portion: Downward arrows matching current Sajdah number + Persian label
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(bottom = 18.dp)
         ) {
-            // Subtle divider separating Rakat arrows from Sajdah arrows
             Canvas(modifier = Modifier.size(width = 64.dp, height = 2.dp)) {
                 drawLine(
                     brush = Brush.horizontalGradient(
@@ -577,7 +616,6 @@ private fun buildMihrabArchPath(
     val cornerRadius = width * 0.045f
     return Path().apply {
         moveTo(left + cornerRadius, bottom)
-        lineTo(left + cornerRadius, bottom)
         quadraticTo(left, bottom, left, bottom - cornerRadius)
         lineTo(left, springY)
         cubicTo(

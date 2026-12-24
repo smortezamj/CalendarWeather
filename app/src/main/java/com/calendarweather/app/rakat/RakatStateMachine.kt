@@ -2,18 +2,24 @@ package com.calendarweather.app.rakat
 
 /**
  * Pure JVM state machine governing Prayer Rakat Counter transitions.
- * Kept free of Android framework dependencies so every counting rule, debounce
- * window, and confirmation guard can be deterministically unit-tested.
+ *
+ * Completion sequence:
+ * 1. Idle ("بسم الله", no arrows).
+ * 2. Each valid debounced tap advances by exactly 1 Sajdah (2 Sajdahs per Rakat).
+ * 3. The final Sajdah tap marks the session COMPLETED without showing "تقبل الله" yet.
+ * 4. One additional separate debounced tap reveals "تقبل الله" without changing any count
+ *    or starting a new prayer.
+ * 5. Any further taps after "تقبل الله" is shown are strictly no-ops.
  */
 object RakatStateMachine {
 
     const val TAP_DEBOUNCE_MILLIS = 600L
-    const val COMPLETION_RESTART_COOLDOWN_MILLIS = 1200L
 
     data class TapResult(
         val session: RakatSession,
         val accepted: Boolean,
         val completedNow: Boolean,
+        val completionPhraseShownNow: Boolean = false,
         val lastTapTimestampMillis: Long
     )
 
@@ -24,9 +30,7 @@ object RakatStateMachine {
     )
 
     /**
-     * Advances the active or ready session by exactly one Sajdah step.
-     * - Ignores rapid taps within [debounceMillis] to prevent accidental double-counting.
-     * - Leaves a COMPLETED session strictly unchanged (additional taps are no-ops).
+     * Handles a single Mihrab tap with anti-bounce debounce protection.
      */
     fun onTap(
         session: RakatSession,
@@ -39,14 +43,33 @@ object RakatStateMachine {
                 session = session,
                 accepted = false,
                 completedNow = false,
+                completionPhraseShownNow = false,
                 lastTapTimestampMillis = lastTapTimestampMillis
             )
         }
+
         if (session.isCompleted) {
+            if (!session.completionPhraseShown) {
+                // One separate tap after the final Sajdah reveals "تقبل الله"
+                // without incrementing Rakat/Sajdah or starting a new prayer.
+                val acknowledged = session.copy(
+                    completionPhraseShown = true,
+                    updatedAtMillis = nowMillis
+                )
+                return TapResult(
+                    session = acknowledged,
+                    accepted = true,
+                    completedNow = false,
+                    completionPhraseShownNow = true,
+                    lastTapTimestampMillis = nowMillis
+                )
+            }
+            // Already displaying "تقبل الله": strictly ignore additional taps.
             return TapResult(
                 session = session,
                 accepted = false,
                 completedNow = false,
+                completionPhraseShownNow = false,
                 lastTapTimestampMillis = lastTapTimestampMillis
             )
         }
@@ -56,20 +79,22 @@ object RakatStateMachine {
         val updated = session.copy(
             completedSteps = nextSteps,
             status = if (completedNow) RakatSessionStatus.COMPLETED else RakatSessionStatus.COUNTING,
+            // Final Sajdah completes counting, but MUST NOT show "تقبل الله" yet.
+            completionPhraseShown = false,
             updatedAtMillis = nowMillis
         )
         return TapResult(
             session = updated,
             accepted = true,
             completedNow = completedNow,
+            completionPhraseShownNow = false,
             lastTapTimestampMillis = nowMillis
         )
     }
 
     /**
      * Evaluates switching to [targetPrayer].
-     * If a session is currently active (progress > 0 and not completed) and [confirmed] is false,
-     * returns [GuardResult.requiresConfirmation] = true and leaves the session untouched.
+     * Active sessions require confirmation before discarding progress.
      */
     fun requestPrayerChange(
         session: RakatSession,
@@ -87,6 +112,7 @@ object RakatStateMachine {
             prayerType = targetPrayer,
             completedSteps = 0,
             status = RakatSessionStatus.READY,
+            completionPhraseShown = false,
             updatedAtMillis = nowMillis
         )
         return GuardResult(session = fresh, requiresConfirmation = false, changed = true)
@@ -111,39 +137,9 @@ object RakatStateMachine {
             prayerType = session.prayerType,
             completedSteps = 0,
             status = RakatSessionStatus.READY,
+            completionPhraseShown = false,
             updatedAtMillis = nowMillis
         )
         return GuardResult(session = fresh, requiresConfirmation = false, changed = true)
-    }
-
-    /**
-     * Starts a fresh counting session from a completed session ONLY on a deliberate new tap
-     * after [cooldownMillis] has elapsed since completion. The completing tap itself can never
-     * trigger a restart.
-     */
-    fun startFreshFromTapAfterCompletion(
-        session: RakatSession,
-        nowMillis: Long,
-        completedAtMillis: Long,
-        cooldownMillis: Long = COMPLETION_RESTART_COOLDOWN_MILLIS
-    ): TapResult {
-        if (!session.isCompleted) {
-            return onTap(session, nowMillis, lastTapTimestampMillis = 0L)
-        }
-        if (completedAtMillis > 0L && (nowMillis - completedAtMillis) < cooldownMillis) {
-            return TapResult(
-                session = session,
-                accepted = false,
-                completedNow = false,
-                lastTapTimestampMillis = completedAtMillis
-            )
-        }
-        val fresh = RakatSession(
-            prayerType = session.prayerType,
-            completedSteps = 0,
-            status = RakatSessionStatus.READY,
-            updatedAtMillis = nowMillis
-        )
-        return onTap(fresh, nowMillis, lastTapTimestampMillis = 0L)
     }
 }

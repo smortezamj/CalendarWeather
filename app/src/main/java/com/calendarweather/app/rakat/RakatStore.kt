@@ -80,10 +80,16 @@ class RakatStore(context: Context) {
                 else -> parsedStatus
             }
 
+            val completionPhraseShown = obj.get("completionPhraseShown")
+                ?.takeIf { !it.isJsonNull }
+                ?.asBoolean
+                ?: false
+
             RakatSession(
                 prayerType = prayerType,
                 completedSteps = steps,
                 status = normalizedStatus,
+                completionPhraseShown = if (normalizedStatus == RakatSessionStatus.COMPLETED) completionPhraseShown else false,
                 updatedAtMillis = updatedAt
             )
         }.getOrNull()
@@ -94,6 +100,7 @@ class RakatStore(context: Context) {
             addProperty("prayerType", session.prayerType.name)
             addProperty("completedSteps", session.completedSteps.coerceIn(0, session.totalSteps))
             addProperty("status", session.status.name)
+            addProperty("completionPhraseShown", session.completionPhraseShown)
             addProperty("updatedAtMillis", session.updatedAtMillis)
             addProperty("stepsPerRakat", PrayerType.STEPS_PER_RAKAT)
         }
