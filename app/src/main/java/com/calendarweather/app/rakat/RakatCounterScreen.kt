@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -68,6 +70,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -84,6 +87,7 @@ import com.calendarweather.app.calendar.PersianDate
 fun RakatCounterScreen(
     themeMode: Int,
     onBack: () -> Unit,
+    applySafeInsets: Boolean = false,
     rakatViewModel: RakatViewModel = viewModel()
 ) {
     BackHandler(onBack = onBack)
@@ -110,16 +114,16 @@ fun RakatCounterScreen(
     )
 
     val session = state.session
-    val isCompleted = session.status == RakatSessionStatus.COMPLETED
+    val isCompleted = session.isCompleted
     val isCounting = session.status == RakatSessionStatus.COUNTING
     val isPaused = session.status == RakatSessionStatus.PAUSED
     val manualEnabled = !isCompleted && !isPaused
 
     val mihrabHint = when {
-        isCompleted -> "برای شروع نماز جدید، دکمه پایین را لمس کنید"
+        isCompleted -> "نماز تکمیل شد؛ برای شروع مجدد بازنشانی را بزنید"
         isPaused -> "شمارش متوقف است؛ برای ادامه دکمه ادامه را بزنید"
-        state.settings.mode == RakatCountMode.PROXIMITY -> "حالت سنسور فعال است؛ همچنین می‌توانید محراب را لمس کنید"
-        else -> "برای ثبت هر رکعت، مرکز محراب را لمس کنید"
+        state.settings.mode == RakatCountMode.PROXIMITY -> "حالت سنسور فعال است؛ هر چرخه یک گام (سجده/رکعت) ثبت می‌کند"
+        else -> "با هر لمس محراب، یک گام از نماز ثبت می‌شود"
     }
 
     Box(
@@ -128,7 +132,7 @@ fun RakatCounterScreen(
             .background(
                 Brush.verticalGradient(listOf(palette.backdropTop, palette.backdropBottom))
             )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .then(if (applySafeInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
     ) {
         Column(
             modifier = Modifier
@@ -181,36 +185,66 @@ fun RakatCounterScreen(
                 }
             }
 
-            // Target Rakat selector (2 / 3 / 4)
-            Row(
+            // Named prayer selector (Fajr, Dhuhr, Asr, Maghrib, Isha)
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                RakatStore.VALID_TARGETS.forEach { target ->
-                    val selected = session.targetRakats == target
-                    FilterChip(
-                        selected = selected,
-                        onClick = { rakatViewModel.selectTargetRakats(target) },
-                        label = {
-                            Text(
-                                text = "${PersianDate.faNum(target)} رکعتی",
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                PrayerType.entries.chunked(2).forEach { rowPrayers ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (rowPrayers.size == 1) {
+                            Spacer(modifier = Modifier.weight(0.5f))
+                        }
+                        rowPrayers.forEach { prayer ->
+                            val selected = session.prayerType == prayer
+                            FilterChip(
+                                selected = selected,
+                                onClick = { rakatViewModel.selectPrayer(prayer) },
+                                label = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = prayer.labelFa,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${PersianDate.faNum(prayer.totalRakats)} رکعت",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) palette.onPrimaryButton.copy(alpha = 0.88f) else palette.onCardMuted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.primaryButton,
+                                    selectedLabelColor = palette.onPrimaryButton,
+                                    containerColor = palette.surfaceCard,
+                                    labelColor = palette.onCardText
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = palette.surfaceCardBorder,
+                                    selectedBorderColor = palette.goldPrimary
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("rakat_prayer_${prayer.name.lowercase()}")
                             )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.primaryButton,
-                            selectedLabelColor = palette.onPrimaryButton,
-                            containerColor = palette.surfaceCard,
-                            labelColor = palette.onCardText
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = palette.surfaceCardBorder,
-                            selectedBorderColor = palette.goldPrimary
-                        ),
-                        modifier = Modifier.testTag("rakat_target_$target")
-                    )
+                        }
+                        if (rowPrayers.size == 1) {
+                            Spacer(modifier = Modifier.weight(0.5f))
+                        }
+                    }
                 }
             }
 
@@ -246,8 +280,13 @@ fun RakatCounterScreen(
 
             // Central Islamic Mihrab Frame
             RakatMihrabCanvas(
+                prayerNameFa = session.prayerType.labelFa,
                 currentRakat = session.currentRakat,
-                targetRakats = session.targetRakats,
+                currentSajdah = session.currentSajdah,
+                sajdahLabelFa = session.sajdahLabelFa,
+                totalRakats = session.totalRakats,
+                completedSteps = session.completedSteps,
+                totalSteps = session.totalSteps,
                 status = session.status,
                 countPulseId = state.countPulseId,
                 palette = palette,
@@ -257,37 +296,71 @@ fun RakatCounterScreen(
                 modifier = Modifier.testTag("rakat_mihrab_tap_area")
             )
 
-            // Current / Total / Remaining counters
+            // Selected prayer / Rakat / Sajdah summary + overall progress bar
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = palette.surfaceCard),
                 border = BorderStroke(1.dp, palette.surfaceCardBorder)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp, horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(vertical = 12.dp, horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    StatCell(
-                        label = "رکعت فعلی",
-                        value = PersianDate.faNum(session.currentRakat),
-                        palette = palette,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatCell(
-                        label = "کل رکعت‌ها",
-                        value = PersianDate.faNum(session.targetRakats),
-                        palette = palette,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatCell(
-                        label = "باقی‌مانده",
-                        value = PersianDate.faNum(session.remainingRakats),
-                        palette = palette,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatCell(
+                            label = "نماز انتخاب‌شده",
+                            value = session.prayerType.labelFa,
+                            palette = palette,
+                            isCompactText = true,
+                            modifier = Modifier.weight(1.1f)
+                        )
+                        StatCell(
+                            label = "شماره رکعت",
+                            value = "${PersianDate.faNum(session.currentRakat)} از ${PersianDate.faNum(session.totalRakats)}",
+                            palette = palette,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatCell(
+                            label = "سجده (${session.sajdahLabelFa})",
+                            value = PersianDate.faNum(session.currentSajdah),
+                            palette = palette,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val progressPercent = (session.progressFraction * 100f).toInt()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "پیشرفت نماز: ${PersianDate.faNum(session.completedSteps)} از ${PersianDate.faNum(session.totalSteps)} گام",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.onCardMuted
+                            )
+                            Text(
+                                text = "${PersianDate.faNum(progressPercent)}٪",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isCompleted) palette.completedGlow else palette.onCardText
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { session.progressFraction },
+                            color = if (isCompleted) palette.completedGlow else palette.goldPrimary,
+                            trackColor = palette.surfaceCardBorder.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                        )
+                    }
                 }
             }
 
@@ -381,7 +454,7 @@ fun RakatCounterScreen(
 
                 OutlinedButton(
                     onClick = {
-                        if (session.currentRakat > 0 && !isCompleted) {
+                        if (session.completedSteps > 0 && !isCompleted) {
                             showResetConfirm = true
                         } else {
                             rakatViewModel.startNewSession()
@@ -412,7 +485,7 @@ fun RakatCounterScreen(
             title = { Text("ادامه نماز قبلی") },
             text = {
                 Text(
-                    "یک جلسه ناتمام ذخیره شده است (${PersianDate.faNum(session.currentRakat)} از ${PersianDate.faNum(session.targetRakats)} رکعت). مایل هستید از ادامه آن شمارش کنید یا از ابتدا شروع کنید؟"
+                    "یک جلسه ناتمام برای ${session.prayerType.labelFa} ذخیره شده است (رکعت ${PersianDate.faNum(session.currentRakat)} از ${PersianDate.faNum(session.totalRakats)}، ${session.sajdahLabelFa} — گام ${PersianDate.faNum(session.completedSteps)} از ${PersianDate.faNum(session.totalSteps)}). مایل هستید از ادامه آن شمارش کنید یا از ابتدا شروع کنید؟"
                 )
             },
             confirmButton = {
@@ -474,7 +547,8 @@ private fun StatCell(
     label: String,
     value: String,
     palette: MihrabPalette,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isCompactText: Boolean = false
 ) {
     Column(
         modifier = modifier,
@@ -482,14 +556,19 @@ private fun StatCell(
     ) {
         Text(
             text = value,
-            fontSize = 22.sp,
+            fontSize = if (isCompactText) 16.sp else 20.sp,
             fontWeight = FontWeight.Bold,
-            color = palette.onCardText
+            color = palette.onCardText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = palette.onCardMuted
+            color = palette.onCardMuted,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -617,7 +696,7 @@ private fun RakatSettingsSheet(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "لرزش ملایم پس از ثبت هر رکعت و تکمیل نماز",
+                        text = "لرزش ملایم پس از ثبت هر گام (سجده/رکعت) و تکمیل نماز",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -647,7 +726,7 @@ private fun RakatSettingsSheet(
                 }
 
                 Text(
-                    text = "وقفه ایمنی بین دو رکعت (جلوگیری از شمارش تکراری)",
+                    text = "وقفه ایمنی بین دو گام (جلوگیری از شمارش تکراری)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -723,10 +802,10 @@ private fun RakatSettingsSheet(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "• در حالت لمسی، با لمس مرکز محراب دقیقاً یک رکعت ثبت می‌شود.\n" +
-                                "• در حالت سنسور مجاورت، گوشی را در محل سجده (نزدیک مهر) قرار دهید؛ هر چرخه کامل نزدیک‌شدن و فاصله‌گرفتن فقط یک‌بار پس از وقفه ایمنی شمارش می‌شود.\n" +
-                                "• توجه: دقت سنسور مجاورت به سخت‌افزار گوشی، قاب یا نور محیط وابسته است و ممکن است هر حرکتی را دقیق تشخیص ندهد. در صورت نیاز از حالت لمسی استفاده کنید.\n" +
-                                "• پس از خروج از صفحه یا قفل‌شدن گوشی، سنسور برای کاهش مصرف باتری متوقف می‌شود.",
+                            text = "• هر رکعت شامل ۳ گام متوالی است: شروع رکعت (سجده ثبت نشده)، سجده اول و سجده دوم؛ سپس با گام بعدی رکعت جدید آغاز می‌شود.\n" +
+                                "• در حالت لمسی، با هر لمس مرکز محراب دقیقاً یک گام ثبت می‌شود و پس از تکمیل گام پایانی، شمارش متوقف می‌شود.\n" +
+                                "• در حالت سنسور مجاورت، هر چرخه کامل نزدیک‌شدن و فاصله‌گرفتن فقط یک گام را پس از وقفه ایمنی شمارش می‌کند.\n" +
+                                "• توجه: دقت سنسور مجاورت به سخت‌افزار گوشی، قاب یا نور محیط وابسته است. در صورت نیاز از حالت لمسی استفاده کنید.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 20.sp

@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -34,16 +33,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -61,8 +61,8 @@ import com.calendarweather.app.ui.theme.CalendarWeatherTheme
 import java.util.concurrent.TimeUnit
 
 /**
- * Main activity hosting the Persian RTL shell with five bottom navigation tabs
- * plus a full-screen Prayer Rakat Counter destination.
+ * Main activity hosting the Persian RTL shell with bottom navigation tabs:
+ * Calendar, Weather, Qibla, Rakat Counter, About, and Settings.
  */
 class MainActivity : ComponentActivity() {
 
@@ -100,7 +100,6 @@ class MainActivity : ComponentActivity() {
 fun CalendarWeatherRoot() {
     val viewModel: MainViewModel = viewModel()
     val settings by viewModel.settings.collectAsState()
-    var showRakatCounter by remember { mutableStateOf(false) }
 
     CalendarWeatherTheme(
         darkTheme = when (settings.themeMode) {
@@ -115,17 +114,10 @@ fun CalendarWeatherRoot() {
             LocalLayoutDirection provides LayoutDirection.Rtl,
             LocalDensity provides Density(density.density, density.fontScale * settings.fontScale())
         ) {
-            if (showRakatCounter) {
-                RakatCounterScreen(
-                    themeMode = settings.themeMode,
-                    onBack = { showRakatCounter = false }
-                )
-            } else {
-                MainApp(
-                    viewModel = viewModel,
-                    onOpenRakatCounter = { showRakatCounter = true }
-                )
-            }
+            MainApp(
+                viewModel = viewModel,
+                themeMode = settings.themeMode
+            )
         }
     }
 }
@@ -133,55 +125,59 @@ fun CalendarWeatherRoot() {
 @Composable
 fun MainApp(
     viewModel: MainViewModel,
-    onOpenRakatCounter: () -> Unit
+    themeMode: Int
 ) {
-    var currentTab by remember { mutableStateOf(0) }
+    var currentTab by remember { mutableIntStateOf(0) }
+    var previousTab by remember { mutableIntStateOf(2) }
+
+    fun navigateToTab(index: Int) {
+        if (index == currentTab) return
+        if (index == 3) {
+            previousTab = currentTab
+        }
+        currentTab = index
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        floatingActionButton = {
-            if (currentTab in 0..2) {
-                ExtendedFloatingActionButton(
-                    onClick = onOpenRakatCounter,
-                    icon = { Icon(Icons.Filled.Mosque, contentDescription = null) },
-                    text = { Text("رکعت‌شمار") },
-                    containerColor = Color(0xFF0F4D3A),
-                    contentColor = Color(0xFFFAF3E0),
-                    modifier = Modifier.testTag("open_rakat_counter_fab")
-                )
-            }
-        },
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
                     selected = currentTab == 0,
-                    onClick = { currentTab = 0 },
+                    onClick = { navigateToTab(0) },
                     icon = { Icon(Icons.Filled.Today, contentDescription = null) },
-                    label = { Text("تقویم") }
+                    label = { NavLabel("تقویم") }
                 )
                 NavigationBarItem(
                     selected = currentTab == 1,
-                    onClick = { currentTab = 1 },
+                    onClick = { navigateToTab(1) },
                     icon = { Icon(Icons.Filled.WbSunny, contentDescription = null) },
-                    label = { Text("آب‌وهوا") }
+                    label = { NavLabel("آب‌وهوا") }
                 )
                 NavigationBarItem(
                     selected = currentTab == 2,
-                    onClick = { currentTab = 2 },
+                    onClick = { navigateToTab(2) },
                     icon = { Icon(Icons.Filled.Explore, contentDescription = null) },
-                    label = { Text("قبله") }
+                    label = { NavLabel("قبله") }
                 )
                 NavigationBarItem(
                     selected = currentTab == 3,
-                    onClick = { currentTab = 3 },
-                    icon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                    label = { Text("درباره") }
+                    onClick = { navigateToTab(3) },
+                    icon = { Icon(Icons.Filled.Mosque, contentDescription = null) },
+                    label = { NavLabel("رکعت‌شمار") },
+                    modifier = Modifier.testTag("nav_rakat_counter")
                 )
                 NavigationBarItem(
                     selected = currentTab == 4,
-                    onClick = { currentTab = 4 },
+                    onClick = { navigateToTab(4) },
+                    icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                    label = { NavLabel("درباره") }
+                )
+                NavigationBarItem(
+                    selected = currentTab == 5,
+                    onClick = { navigateToTab(5) },
                     icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                    label = { Text("تنظیمات") }
+                    label = { NavLabel("تنظیمات") }
                 )
             }
         }
@@ -203,12 +199,28 @@ fun MainApp(
             ) { tab ->
                 when (tab) {
                     0 -> CalendarScreen(viewModel)
-                    1 -> WeatherScreen(viewModel, onOpenRakatCounter = onOpenRakatCounter)
-                    2 -> QiblaScreen(viewModel, onOpenRakatCounter = onOpenRakatCounter)
-                    3 -> AboutScreen()
+                    1 -> WeatherScreen(viewModel, onOpenRakatCounter = { navigateToTab(3) })
+                    2 -> QiblaScreen(viewModel, onOpenRakatCounter = { navigateToTab(3) })
+                    3 -> RakatCounterScreen(
+                        themeMode = themeMode,
+                        onBack = { currentTab = if (previousTab == 3) 2 else previousTab },
+                        applySafeInsets = false
+                    )
+                    4 -> AboutScreen()
                     else -> SettingsScreen(viewModel)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun NavLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 10.sp,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+    )
 }

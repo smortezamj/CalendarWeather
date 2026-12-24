@@ -61,12 +61,12 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
         }
         val savedSession = store.loadSession()
         val shouldPromptResume = savedSession != null &&
-            savedSession.currentRakat > 0 &&
+            savedSession.completedSteps > 0 &&
             savedSession.status != RakatSessionStatus.COMPLETED
 
         val initialSession = when {
             shouldPromptResume -> savedSession!!.copy(status = RakatSessionStatus.PAUSED)
-            savedSession != null -> RakatSession(targetRakats = savedSession.targetRakats)
+            savedSession != null -> RakatSession(prayerType = savedSession.prayerType)
             else -> RakatSession()
         }
 
@@ -85,15 +85,19 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun selectTargetRakats(target: Int) {
-        if (target !in RakatStore.VALID_TARGETS) return
+    fun selectPrayer(prayerType: PrayerType) {
         val current = _uiState.value.session
-        if (current.targetRakats == target && current.currentRakat == 0) return
+        if (current.prayerType == prayerType &&
+            current.completedSteps == 0 &&
+            current.status == RakatSessionStatus.READY
+        ) {
+            return
+        }
         cancelProximityTimers()
         resetProximityCycle()
         val updated = RakatSession(
-            targetRakats = target,
-            currentRakat = 0,
+            prayerType = prayerType,
+            completedSteps = 0,
             status = RakatSessionStatus.READY,
             updatedAtMillis = System.currentTimeMillis()
         )
@@ -101,7 +105,8 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = _uiState.value.copy(
             session = updated,
             showResumePrompt = false,
-            statusMessageFa = "تعداد رکعت روی ${com.calendarweather.app.calendar.PersianDate.faNum(target)} رکعت تنظیم شد",
+            lastCountTimestampMillis = 0L,
+            statusMessageFa = "${prayerType.labelFa} (${com.calendarweather.app.calendar.PersianDate.faNum(prayerType.totalRakats)} رکعت) انتخاب شد",
             sensorState = idleSensorState()
         )
     }
@@ -144,10 +149,10 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
     fun startNewSession() {
         cancelProximityTimers()
         resetProximityCycle()
-        val target = _uiState.value.session.targetRakats
+        val prayerType = _uiState.value.session.prayerType
         val updated = RakatSession(
-            targetRakats = target,
-            currentRakat = 0,
+            prayerType = prayerType,
+            completedSteps = 0,
             status = RakatSessionStatus.READY,
             updatedAtMillis = System.currentTimeMillis()
         )
@@ -190,7 +195,7 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
                 session = session.copy(status = RakatSessionStatus.COUNTING)
             )
         }
-        incrementRakat(now)
+        advanceStep(now)
     }
 
     /**
@@ -255,7 +260,7 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
                     nearCycleCounted = true
                     armedAfterFar = false
                     val confirmedAt = System.currentTimeMillis()
-                    incrementRakat(confirmedAt)
+                    advanceStep(confirmedAt)
                     if (_uiState.value.session.status == RakatSessionStatus.COUNTING) {
                         _uiState.value = _uiState.value.copy(
                             sensorState = ProximityReadingState.NEAR_LOCKED
@@ -278,14 +283,18 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.value = _uiState.value.copy(sensorState = activeSensorState())
     }
 
-    private fun incrementRakat(timestampMillis: Long) {
+    /**
+     * Advances the prayer sequence by exactly one step (shared by manual touch and proximity sensor).
+     * Each Rakat progresses through Sajdah 0 -> Sajdah 1 -> Sajdah 2 before moving to the next Rakat.
+     */
+    private fun advanceStep(timestampMillis: Long) {
         val current = _uiState.value.session
-        if (current.currentRakat >= current.targetRakats) return
+        if (current.isCompleted || current.completedSteps >= current.totalSteps) return
 
-        val nextCount = current.currentRakat + 1
-        val completed = nextCount >= current.targetRakats
+        val nextStep = current.completedSteps + 1
+        val completed = nextStep >= current.totalSteps
         val updated = current.copy(
-            currentRakat = nextCount,
+            completedSteps = nextStep,
             status = if (completed) RakatSessionStatus.COMPLETED else RakatSessionStatus.COUNTING,
             updatedAtMillis = timestampMillis
         )
@@ -300,7 +309,7 @@ class RakatViewModel(app: Application) : AndroidViewModel(app) {
             lastCountTimestampMillis = timestampMillis,
             countPulseId = _uiState.value.countPulseId + 1L,
             statusMessageFa = if (completed) {
-                "نماز ${com.calendarweather.app.calendar.PersianDate.faNum(updated.targetRakats)} رکعتی با موفقیت تکمیل شد؛ قبول باشد."
+                "${updated.prayerType.labelFa} با موفقیت تکمیل شد؛ قبول باشد."
             } else {
                 null
             },

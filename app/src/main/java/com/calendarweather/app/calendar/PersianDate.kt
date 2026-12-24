@@ -98,29 +98,101 @@ object PersianDate {
         return gregorianToJdn(g.y, g.m, g.d)
     }
 
-    // ---------------- قمری (تبولی) <-> میلادی ----------------
-    // تقویم قمری محاسباتی است و ممکن است با تقویم رسمی ایران یک روز اختلاف داشته باشد.
+    // ---------------- قمری (تبولی + تطبیق رسمی تقویم ایران) ----------------
+    // برای سال‌های ۱۴۴۷ و ۱۴۴۸ قمری (پوشش کامل ۱۴۰۴ و ۱۴۰۵ شمسی) آغاز ماه‌ها بر اساس
+    // تقویم رسمی ایران (مؤسسه ژئوفیزیک دانشگاه تهران) کالیبره شده‌اند تا از خطای یک‌روزه
+    // جلوگیری شود. برای سایر سال‌ها از محاسبه تبولی استاندارد استفاده می‌شود.
 
     private const val HIJRI_EPOCH_JDN = 1948440 // ۱ محرم سال ۱ قمری
 
-    fun isHijriLeap(hy: Int): Boolean = ((11 * hy + 14) % 30) < 11
+    private data class HijriMonthStart(val hy: Int, val hm: Int, val startJdn: Int)
 
-    fun hijriMonthLength(hy: Int, hm: Int): Int =
+    private val officialIranHijriStarts: List<HijriMonthStart> = listOf(
+        // 1447 AH (1404 SH - early 1405 SH)
+        HijriMonthStart(1447, 1, 2460854),  // 1 Muharram 1447 = 6 Tir 1404
+        HijriMonthStart(1447, 2, 2460883),  // 1 Safar 1447 = 4 Mordad 1404 (Muharram: 29d)
+        HijriMonthStart(1447, 3, 2460913),  // 1 Rabi I 1447 = 3 Shahrivar 1404 (Safar: 30d)
+        HijriMonthStart(1447, 4, 2460943),  // 1 Rabi II 1447 = 2 Mehr 1404 (Rabi I: 30d)
+        HijriMonthStart(1447, 5, 2460973),  // 1 Jumada I 1447 = 2 Aban 1404 (Rabi II: 30d)
+        HijriMonthStart(1447, 6, 2461002),  // 1 Jumada II 1447 = 1 Azar 1404 (Jumada I: 29d)
+        HijriMonthStart(1447, 7, 2461032),  // 1 Rajab 1447 = 1 Dey 1404 (Jumada II: 30d)
+        HijriMonthStart(1447, 8, 2461062),  // 1 Shaban 1447 = 1 Bahman 1404 (Rajab: 30d)
+        HijriMonthStart(1447, 9, 2461091),  // 1 Ramadan 1447 = 30 Bahman 1404 (Shaban: 29d)
+        HijriMonthStart(1447, 10, 2461121), // 1 Shawwal 1447 = 1 Farvardin 1405 (Ramadan: 30d)
+        HijriMonthStart(1447, 11, 2461150), // 1 Dhu al-Qadah 1447 = 30 Farvardin 1405 (Shawwal: 29d)
+        HijriMonthStart(1447, 12, 2461179), // 1 Dhu al-Hijjah 1447 = 28 Ordibehesht 1405 (DQ: 29d)
+        // 1448 AH (1405 SH)
+        HijriMonthStart(1448, 1, 2461208),  // 1 Muharram 1448 = 26 Khordad 1405 (DH: 29d)
+        HijriMonthStart(1448, 2, 2461238),  // 1 Safar 1448 = 25 Tir 1405 (Muharram: 30d)
+        HijriMonthStart(1448, 3, 2461267),  // 1 Rabi I 1448 = 23 Mordad 1405 (Safar: 29d)
+        HijriMonthStart(1448, 4, 2461297),  // 1 Rabi II 1448 = 22 Shahrivar 1405 (Rabi I: 30d)
+        HijriMonthStart(1448, 5, 2461327),  // 1 Jumada I 1448 = 21 Mehr 1405 (Rabi II: 30d)
+        HijriMonthStart(1448, 6, 2461356),  // 1 Jumada II 1448 = 20 Aban 1405 (Jumada I: 29d)
+        HijriMonthStart(1448, 7, 2461386),  // 1 Rajab 1448 = 20 Azar 1405 (Jumada II: 30d)
+        HijriMonthStart(1448, 8, 2461416),  // 1 Shaban 1448 = 20 Dey 1405 (Rajab: 30d)
+        HijriMonthStart(1448, 9, 2461445),  // 1 Ramadan 1448 = 19 Bahman 1405 (Shaban: 29d)
+        HijriMonthStart(1448, 10, 2461475)  // 1 Shawwal 1448 = 19 Esfand 1405 (Ramadan: 30d)
+    )
+
+    private val officialIranHijriStartMap: Map<Int, Int> =
+        officialIranHijriStarts.associate { (it.hy * 100 + it.hm) to it.startJdn }
+
+    private fun tabularHijriToJdn(hy: Int, hm: Int, hd: Int): Int =
+        HIJRI_EPOCH_JDN - 1 + 354 * (hy - 1) + (3 + 11 * hy) / 30 +
+            29 * (hm - 1) + hm / 2 + hd
+
+    private fun tabularHijriMonthLength(hy: Int, hm: Int): Int =
         if (hm % 2 == 1) 30
         else if (hm == 12 && isHijriLeap(hy)) 30
         else 29
 
-    fun hijriToJdn(hy: Int, hm: Int, hd: Int): Int =
-        HIJRI_EPOCH_JDN - 1 + 354 * (hy - 1) + (3 + 11 * hy) / 30 +
-            29 * (hm - 1) + hm / 2 + hd
+    fun isHijriLeap(hy: Int): Boolean = ((11 * hy + 14) % 30) < 11
+
+    fun hijriMonthLength(hy: Int, hm: Int): Int {
+        val currentStart = officialIranHijriStartMap[hy * 100 + hm]
+        if (currentStart != null) {
+            val nextHy = if (hm == 12) hy + 1 else hy
+            val nextHm = if (hm == 12) 1 else hm + 1
+            val nextStart = officialIranHijriStartMap[nextHy * 100 + nextHm]
+            if (nextStart != null) {
+                return (nextStart - currentStart).coerceIn(29, 30)
+            }
+        }
+        return tabularHijriMonthLength(hy, hm)
+    }
+
+    fun hijriToJdn(hy: Int, hm: Int, hd: Int): Int {
+        val calibratedStart = officialIranHijriStartMap[hy * 100 + hm]
+        return if (calibratedStart != null) {
+            calibratedStart + hd - 1
+        } else {
+            tabularHijriToJdn(hy, hm, hd)
+        }
+    }
 
     fun jdnToHijri(jdn: Int): Ymd {
+        val first = officialIranHijriStarts.first()
+        val last = officialIranHijriStarts.last()
+        val lastEndJdn = last.startJdn + tabularHijriMonthLength(last.hy, last.hm) - 1
+        if (jdn in first.startJdn..lastEndJdn) {
+            var matched = first
+            for (entry in officialIranHijriStarts) {
+                if (entry.startJdn <= jdn) {
+                    matched = entry
+                } else {
+                    break
+                }
+            }
+            val day = jdn - matched.startJdn + 1
+            return Ymd(matched.hy, matched.hm, day)
+        }
+
         val prior = jdn - HIJRI_EPOCH_JDN
         val hy = (30 * prior + 10646) / 10631
-        var hd = jdn - hijriToJdn(hy, 1, 1) + 1
+        var hd = jdn - tabularHijriToJdn(hy, 1, 1) + 1
         var hm = 1
         while (hm <= 12) {
-            val len = hijriMonthLength(hy, hm)
+            val len = tabularHijriMonthLength(hy, hm)
             if (hd <= len) break
             hd -= len
             hm += 1
@@ -141,9 +213,9 @@ object PersianDate {
             else -> if (jalaliToJdn(jy + 1, 1, 1) - jalaliToJdn(jy, 1, 1) == 366) 30 else 29
         }
 
-    /** شماره روز امروز بر اساس تاریخ و ساعت دستگاه */
-    fun todayJdn(): Int {
-        val cal = java.util.Calendar.getInstance()
+    /** شماره روز امروز بر اساس تاریخ و منطقه زمانی دستگاه (نه UTC) */
+    fun todayJdn(timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()): Int {
+        val cal = java.util.Calendar.getInstance(timeZone)
         return gregorianToJdn(
             cal.get(java.util.Calendar.YEAR),
             cal.get(java.util.Calendar.MONTH) + 1,

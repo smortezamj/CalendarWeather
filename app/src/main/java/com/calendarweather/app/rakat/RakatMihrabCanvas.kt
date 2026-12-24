@@ -13,16 +13,22 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -114,13 +120,19 @@ fun mihrabPalette(isDark: Boolean): MihrabPalette = if (isDark) {
 }
 
 /**
- * Interactive architectural Islamic Mihrab frame displaying the current Rakat numeral,
- * gilded progress ring, hanging sanctuary lantern, and subtle geometric star ornaments.
+ * Interactive architectural Islamic Mihrab frame displaying the selected prayer name,
+ * current Rakat numeral, Sajdah step indicators, gilded progress ring, hanging sanctuary
+ * lantern, and subtle geometric star ornaments.
  */
 @Composable
 fun RakatMihrabCanvas(
+    prayerNameFa: String,
     currentRakat: Int,
-    targetRakats: Int,
+    currentSajdah: Int,
+    sajdahLabelFa: String,
+    totalRakats: Int,
+    completedSteps: Int,
+    totalSteps: Int,
     status: RakatSessionStatus,
     countPulseId: Long,
     palette: MihrabPalette,
@@ -129,8 +141,8 @@ fun RakatMihrabCanvas(
     onTapCount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val progressTarget = if (targetRakats > 0) {
-        (currentRakat.toFloat() / targetRakats.toFloat()).coerceIn(0f, 1f)
+    val progressTarget = if (totalSteps > 0) {
+        (completedSteps.toFloat() / totalSteps.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
     val animatedProgress by animateFloatAsState(
@@ -144,7 +156,7 @@ fun RakatMihrabCanvas(
     LaunchedEffect(countPulseId) {
         if (countPulseId > 0L) {
             pulseProgress.snapTo(0f)
-            numberScale.snapTo(1.18f)
+            numberScale.snapTo(1.16f)
             pulseProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
@@ -176,9 +188,9 @@ fun RakatMihrabCanvas(
             .fillMaxWidth()
             .widthIn(max = 360.dp)
             .aspectRatio(0.78f)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp))
             .semantics {
-                contentDescription = "محراب رکعت‌شمار؛ رکعت فعلی ${PersianDate.faNum(currentRakat)} از ${PersianDate.faNum(targetRakats)}"
+                contentDescription = "محراب رکعت‌شمار؛ $prayerNameFa، رکعت ${PersianDate.faNum(currentRakat)} از ${PersianDate.faNum(totalRakats)}، $sajdahLabelFa"
             }
             .clickable(
                 enabled = interactionEnabled,
@@ -323,8 +335,8 @@ fun RakatMihrabCanvas(
             )
 
             // Subtle expansion ripple on every valid count
-            val dialCenter = Offset(w * 0.5f, h * 0.56f)
-            val dialRadius = w * 0.255f
+            val dialCenter = Offset(w * 0.5f, h * 0.54f)
+            val dialRadius = w * 0.275f
             if (pulseProgress.value > 0f && pulseProgress.value < 1f) {
                 val p = pulseProgress.value
                 drawCircle(
@@ -383,18 +395,25 @@ fun RakatMihrabCanvas(
             )
         }
 
-        // Center Rakat numeral and contextual caption
+        // Center prayer label, Rakat numeral, Sajdah indicators, and contextual caption
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 48.dp, bottom = 36.dp, start = 48.dp, end = 48.dp),
+                .padding(top = 54.dp, bottom = 34.dp, start = 44.dp, end = 44.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(34.dp))
             Text(
-                text = if (currentRakat == 0) "۰" else PersianDate.faNum(currentRakat),
-                fontSize = 86.sp,
+                text = prayerNameFa,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.goldPrimary
+            )
+            Text(
+                text = PersianDate.faNum(currentRakat),
+                fontSize = 72.sp,
+                lineHeight = 76.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isCompleted) palette.completedGlow else palette.creamText,
                 modifier = Modifier.graphicsLayer {
@@ -403,18 +422,79 @@ fun RakatMihrabCanvas(
                 }
             )
             Text(
-                text = "از ${PersianDate.faNum(targetRakats)} رکعت",
-                fontSize = 16.sp,
+                text = "رکعت ${PersianDate.faNum(currentRakat)} از ${PersianDate.faNum(totalRakats)}",
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = palette.goldPrimary
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SajdahPill(
+                    label = "سجده ۱",
+                    active = isCompleted || currentSajdah >= 1,
+                    isCompleted = isCompleted,
+                    palette = palette
+                )
+                SajdahPill(
+                    label = "سجده ۲",
+                    active = isCompleted || currentSajdah >= 2,
+                    isCompleted = isCompleted,
+                    palette = palette
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "$sajdahLabelFa  •  گام ${PersianDate.faNum(completedSteps)} از ${PersianDate.faNum(totalSteps)}",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (isCompleted) palette.completedGlow else palette.creamText.copy(alpha = 0.9f),
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = hintText,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = palette.mutedAccent,
                 textAlign = TextAlign.Center,
-                lineHeight = 18.sp
+                lineHeight = 16.sp,
+                maxLines = 2
+            )
+        }
+    }
+}
+
+@Composable
+private fun SajdahPill(
+    label: String,
+    active: Boolean,
+    isCompleted: Boolean,
+    palette: MihrabPalette
+) {
+    val accent = if (isCompleted) palette.completedGlow else palette.goldPrimary
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (active) accent.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.16f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (active) accent else palette.goldSoft.copy(alpha = 0.35f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Canvas(modifier = Modifier.size(7.dp)) {
+                drawCircle(color = if (active) accent else palette.mutedAccent.copy(alpha = 0.45f))
+            }
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                color = if (active) palette.creamText else palette.mutedAccent
             )
         }
     }

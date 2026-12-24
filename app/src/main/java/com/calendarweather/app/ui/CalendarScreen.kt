@@ -213,7 +213,9 @@ fun CalendarScreen(viewModel: MainViewModel) {
                                     val jdn = firstJdn + day - 1
                                     val jalali = PersianDate.jdnToJalali(jdn)
                                     val hijri = PersianDate.jdnToHijri(jdn)
-                                    val hasRepoEvent = EventsRepo.isHoliday(jalali, hijri)
+                                    val dayEvents = EventsRepo.eventsFor(jalali, hijri)
+                                    val isHoliday = dayEvents.any { it.isHoliday }
+                                    val hasRepoEvent = dayEvents.isNotEmpty()
                                     val hasPersonal = personalEvents.any {
                                         it.month == jalali.m && it.day == jalali.d
                                     }
@@ -248,14 +250,15 @@ fun CalendarScreen(viewModel: MainViewModel) {
                                                 color = when {
                                                     isToday -> MaterialTheme.colorScheme.onPrimary
                                                     isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-                                                    colIndex == 6 || hasRepoEvent -> errorColor
+                                                    colIndex == 6 || isHoliday -> errorColor
                                                     else -> MaterialTheme.colorScheme.onSurface
                                                 }
                                             )
                                         }
-                                        // نقطه مناسبت: قرمز=رسمی، طلایی=شخصی
+                                        // نقطه مناسبت: قرمز=تعطیل رسمی، اصلی=مناسبت مذهبی/ملی، طلایی=شخصی
                                         when {
-                                            hasRepoEvent -> Dot(color = errorColor)
+                                            isHoliday -> Dot(color = errorColor)
+                                            hasRepoEvent -> Dot(color = primaryColor)
                                             hasPersonal -> Dot(color = MaterialTheme.colorScheme.tertiary)
                                             else -> Spacer(modifier = Modifier.size(4.dp))
                                         }
@@ -455,12 +458,9 @@ private fun TodayCard(todayJdn: Int, personalEvents: List<PersonalEvent>) {
             if (repoEvents.isNotEmpty() || myEvents.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 repoEvents.forEach { event ->
-                    Text(
-                        text = "• ${event.title}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (event.isHoliday) FontWeight.Bold else FontWeight.Normal,
-                        color = if (event.isHoliday) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onPrimaryContainer
+                    EventRowItem(
+                        event = event,
+                        defaultColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
                 myEvents.forEach { event ->
@@ -523,23 +523,32 @@ private fun SelectedDayCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            val all = repoEvents.map { Pair(it.title, it.isHoliday) } +
-                myEvents.map { Pair("${it.title} (شخصی)", false) }
-            if (all.isEmpty()) {
+            if (repoEvents.isEmpty() && myEvents.isEmpty()) {
                 Text(
-                    text = "مناسبتی برای این روز ثبت نشده است.",
+                    text = if (isToday) {
+                        "مناسبتی برای امروز ثبت نشده است"
+                    } else {
+                        "مناسبتی برای این روز ثبت نشده است"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                all.forEach { (title, holiday) ->
-                    Text(
-                        text = "• $title",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (holiday) FontWeight.Bold else FontWeight.Normal,
-                        color = if (holiday) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurface
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repoEvents.forEach { event ->
+                        EventRowItem(
+                            event = event,
+                            defaultColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    myEvents.forEach { event ->
+                        Text(
+                            text = "• ${event.title} (شخصی)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -596,6 +605,48 @@ private fun SelectedDayCard(
                 }
             }
         }
+    }
+}
+
+/** نمایش یک مناسبت رسمی با رنگ و برچسب نوع مناسبت */
+@Composable
+private fun EventRowItem(
+    event: EventsRepo.DayEvent,
+    defaultColor: Color
+) {
+    val dotColor = when {
+        event.isHoliday -> MaterialTheme.colorScheme.error
+        event.type == EventsRepo.EventType.HOLIDAY_CELEBRATION -> MaterialTheme.colorScheme.primary
+        event.type == EventsRepo.EventType.BIRTH -> MaterialTheme.colorScheme.primary
+        event.type == EventsRepo.EventType.MARTYRDOM_DEATH -> MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+        else -> MaterialTheme.colorScheme.tertiary
+    }
+    val textColor = when {
+        event.isHoliday -> MaterialTheme.colorScheme.error
+        else -> defaultColor
+    }
+    val suffix = if (event.confidence == EventsRepo.EventConfidence.HISTORICAL_VARIANT) {
+        " (${event.confidence.labelFa})"
+    } else {
+        ""
+    }
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 7.dp)
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Text(
+            text = "${event.title}$suffix",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (event.isHoliday) FontWeight.Bold else FontWeight.Normal,
+            color = textColor
+        )
     }
 }
 
