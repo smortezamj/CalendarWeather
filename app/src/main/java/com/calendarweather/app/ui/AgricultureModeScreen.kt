@@ -3,6 +3,8 @@ package com.calendarweather.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -32,8 +37,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.calendarweather.app.MainViewModel
 import com.calendarweather.app.calendar.PersianDate
+import com.calendarweather.app.premium.DemoCropType
+import com.calendarweather.app.premium.DemoModeBanner
+import com.calendarweather.app.premium.DemoModeData
+import com.calendarweather.app.premium.DemoNoticeChip
+import com.calendarweather.app.premium.DemoSoilType
+import com.calendarweather.app.premium.ModuleAccessMode
+import com.calendarweather.app.premium.PremiumDemoAccessPolicy
 import com.calendarweather.app.premium.PremiumFeature
-import com.calendarweather.app.premium.PremiumLockOverlay
 import com.calendarweather.app.premium.PremiumManager
 import com.calendarweather.app.weather.DailyBlock
 
@@ -45,7 +56,7 @@ data class AgricultureIndicator(
 
 /**
  * Pure transparent analyzer deriving approximate agricultural indicators strictly
- * from real Open-Meteo daily forecast data. Clearly framed as estimates.
+ * from daily forecast data. Clearly framed as estimates.
  */
 object AgricultureAnalyzer {
 
@@ -106,7 +117,10 @@ object AgricultureAnalyzer {
 
 /**
  * Agriculture Mode screen (Premium module H).
+ * In Demo Mode, displays interactive crop/soil planning controls and sample weather
+ * indicators whenever live forecast data is unavailable.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AgricultureModeScreen(
     viewModel: MainViewModel,
@@ -117,10 +131,24 @@ fun AgricultureModeScreen(
     BackHandler(onBack = onBack)
 
     val entitlement by premiumManager.state.collectAsState()
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.AGRICULTURE_MODE, entitlement)
+    val accessMode = PremiumDemoAccessPolicy.resolveAccess(
+        PremiumFeature.AGRICULTURE_MODE,
+        entitlement,
+        premiumManager
+    )
+    val isDemo = accessMode == ModuleAccessMode.DEMO_PREVIEW
+
     val city by viewModel.city.collectAsState()
     val weather by viewModel.weather.collectAsState()
-    val indicators = remember(weather.data?.daily) { AgricultureAnalyzer.analyze(weather.data?.daily) }
+    val liveDaily = weather.data?.daily
+    val usingSampleData = isDemo && (liveDaily == null || liveDaily.time.isEmpty())
+    val effectiveDaily = remember(liveDaily, usingSampleData) {
+        if (usingSampleData) DemoModeData.sampleDailyForecast() else liveDaily
+    }
+    val indicators = remember(effectiveDaily) { AgricultureAnalyzer.analyze(effectiveDaily) }
+
+    var selectedCrop by remember { mutableStateOf(DemoCropType.ORCHARD) }
+    var selectedSoil by remember { mutableStateOf(DemoSoilType.LOAM) }
 
     Column(
         modifier = Modifier
@@ -140,51 +168,115 @@ fun AgricultureModeScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "مبنا: پیش‌بینی Open-Meteo برای ${city.name}",
+                    text = if (usingSampleData) "نمایش آزمایشی با داده نمونه" else "مبنا: پیش‌بینی Open-Meteo برای ${city.name}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        if (!unlocked) {
-            PremiumLockOverlay(
+        if (isDemo) {
+            DemoModeBanner(
                 feature = PremiumFeature.AGRICULTURE_MODE,
+                onExitDemo = onBack,
                 onOpenPremium = onOpenPremium
             )
+        }
+
+        // Interactive irrigation planning controls
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("برنامه‌ریزی تخمینی آبیاری", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    if (isDemo) DemoNoticeChip("تعاملی")
+                }
+                Text("نوع محصول", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DemoCropType.entries.forEach { crop ->
+                        FilterChip(
+                            selected = selectedCrop == crop,
+                            onClick = { selectedCrop = crop },
+                            label = { Text(crop.labelFa) }
+                        )
+                    }
+                }
+                Text("بافت خاک", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DemoSoilType.entries.forEach { soil ->
+                        FilterChip(
+                            selected = selectedSoil == soil,
+                            onClick = { selectedSoil = soil },
+                            label = { Text(soil.labelFa) }
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "• ${selectedCrop.labelFa}: ${selectedCrop.waterNeedNoteFa}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = "• ${selectedSoil.labelFa}: ${selectedSoil.retentionNoteFa}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        if (indicators.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Text(
+                    text = "هنوز داده واقعی هوا برای محاسبه شاخص‌ها دریافت نشده است.",
+                    modifier = Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         } else {
-            if (indicators.isEmpty()) {
+            indicators.forEach { ind ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Text(
-                        text = "هنوز داده واقعی هوا برای محاسبه شاخص‌ها دریافت نشده است.",
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            } else {
-                indicators.forEach { ind ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
                                 text = ind.titleFa,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (ind.isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                             )
-                            Text(
-                                text = ind.detailFa,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            if (usingSampleData) DemoNoticeChip("داده نمونه")
                         }
+                        Text(
+                            text = ind.detailFa,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -196,7 +288,7 @@ fun AgricultureModeScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "توجه: شاخص‌های فوق برآوردهای ساده بر پایه داده‌های پیش‌بینی Open-Meteo هستند و جایگزین توصیه تخصصی کشاورزی یا پایش میدانی خاک نیستند.",
+                text = "توجه: شاخص‌های فوق برآوردهای ساده بر پایه داده‌های پیش‌بینی (یا داده نمونه در حالت آزمایشی) هستند و جایگزین توصیه تخصصی کشاورزی یا پایش میدانی خاک نیستند.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(12.dp)

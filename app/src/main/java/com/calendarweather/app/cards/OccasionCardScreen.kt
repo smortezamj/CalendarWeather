@@ -19,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,8 +35,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,8 +67,13 @@ import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.calendarweather.app.R
 import com.calendarweather.app.calendar.PersianDate
+import com.calendarweather.app.premium.DemoModeBanner
+import com.calendarweather.app.premium.DemoModeData
+import com.calendarweather.app.premium.DemoNoticeChip
+import com.calendarweather.app.premium.DemoStatusNotice
+import com.calendarweather.app.premium.ModuleAccessMode
+import com.calendarweather.app.premium.PremiumDemoAccessPolicy
 import com.calendarweather.app.premium.PremiumFeature
-import com.calendarweather.app.premium.PremiumLockOverlay
 import com.calendarweather.app.premium.PremiumManager
 import java.io.File
 import java.io.FileOutputStream
@@ -86,7 +95,10 @@ private val cardTemplates = listOf(
  * Shareable Persian Occasion Cards module (Premium module F).
  * Uses bundled Vazirmatn fonts + StaticLayout with explicit RTL direction
  * + FileProvider + ACTION_SEND (zero storage permissions).
+ * In Demo Mode, sample occasion selection, customization, and live preview work fully;
+ * exporting/sharing explains honestly that it requires an active subscription.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OccasionCardScreen(
     premiumManager: PremiumManager,
@@ -97,14 +109,21 @@ fun OccasionCardScreen(
 
     val context = LocalContext.current
     val entitlement by premiumManager.state.collectAsState()
-    val unlocked = entitlement.activeEntitlementIds.contains(PremiumManager.PLAN_ALL_ACCESS) ||
-        entitlement.activeEntitlementIds.contains(PremiumFeature.OCCASION_CARDS.id)
+    val accessMode = PremiumDemoAccessPolicy.resolveAccess(
+        PremiumFeature.OCCASION_CARDS,
+        entitlement,
+        premiumManager
+    )
+    val isDemo = accessMode == ModuleAccessMode.DEMO_PREVIEW
     val todayJalali = remember { PersianDate.jdnToJalali(PersianDate.todayJdn()) }
+    val presets = remember { DemoModeData.sampleOccasionPresets() }
 
-    var templateIndex by remember { mutableIntStateOf(0) }
-    var title by remember { mutableStateOf("مناسبت مبارک") }
-    var message by remember { mutableStateOf("با آرزوی سلامتی، آرامش و روزهایی پر از خیر و برکت") }
-    var sender by remember { mutableStateOf("تقویم و آب‌وهوا") }
+    var selectedPresetId by remember { mutableStateOf(presets.first().id) }
+    var templateIndex by remember { mutableIntStateOf(presets.first().templateIndex) }
+    var title by remember { mutableStateOf(presets.first().titleFa) }
+    var message by remember { mutableStateOf(presets.first().messageFa) }
+    var sender by remember { mutableStateOf(presets.first().senderFa) }
+    var demoShareNotice by remember { mutableStateOf<String?>(null) }
     val template = cardTemplates[templateIndex]
 
     Column(
@@ -125,9 +144,10 @@ fun OccasionCardScreen(
             )
         }
 
-        if (!unlocked) {
-            PremiumLockOverlay(
+        if (isDemo) {
+            DemoModeBanner(
                 feature = PremiumFeature.OCCASION_CARDS,
+                onExitDemo = onBack,
                 onOpenPremium = onOpenPremium
             )
         }
@@ -146,6 +166,9 @@ fun OccasionCardScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (isDemo) {
+                    DemoNoticeChip("پیش‌نمایش کارت نمونه")
+                }
                 Text(
                     text = PersianDate.faJalali(todayJalali),
                     style = MaterialTheme.typography.labelMedium,
@@ -174,51 +197,75 @@ fun OccasionCardScreen(
             }
         }
 
-        if (unlocked) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                cardTemplates.forEachIndexed { idx, tpl ->
-                    Surface(
-                        color = if (idx == templateIndex) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { templateIndex = idx }
-                    ) {
-                        Text(
-                            text = tpl.nameFa,
-                            style = MaterialTheme.typography.labelSmall,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
-                        )
-                    }
+        // Sample occasion presets
+        Text("انتخاب مناسبت نمونه", style = MaterialTheme.typography.labelMedium)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            presets.forEach { preset ->
+                FilterChip(
+                    selected = selectedPresetId == preset.id,
+                    onClick = {
+                        selectedPresetId = preset.id
+                        title = preset.titleFa
+                        message = preset.messageFa
+                        sender = preset.senderFa
+                        templateIndex = preset.templateIndex
+                        demoShareNotice = null
+                    },
+                    label = { Text(preset.labelFa) },
+                    modifier = Modifier.testTag("card_preset_${preset.id}")
+                )
+            }
+        }
+
+        // Color template switcher
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            cardTemplates.forEachIndexed { idx, tpl ->
+                Surface(
+                    color = if (idx == templateIndex) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { templateIndex = idx }
+                ) {
+                    Text(
+                        text = tpl.nameFa,
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+                    )
                 }
             }
+        }
 
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it.take(60) },
-                label = { Text("عنوان کارت") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = message,
-                onValueChange = { message = it.take(180) },
-                label = { Text("متن پیام") },
-                maxLines = 3,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = sender,
-                onValueChange = { sender = it.take(40) },
-                label = { Text("نام ارسال‌کننده") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it.take(60) },
+            label = { Text("عنوان کارت") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = message,
+            onValueChange = { message = it.take(180) },
+            label = { Text("متن پیام") },
+            maxLines = 3,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = sender,
+            onValueChange = { sender = it.take(40) },
+            label = { Text("نام ارسال‌کننده") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
 
-            Button(
-                onClick = {
+        Button(
+            onClick = {
+                if (PremiumDemoAccessPolicy.shouldAllowShareExport(accessMode)) {
                     shareCardBitmap(
                         context = context,
                         template = template,
@@ -227,13 +274,23 @@ fun OccasionCardScreen(
                         message = message,
                         sender = sender
                     )
-                },
-                modifier = Modifier.fillMaxWidth().testTag("share_occasion_card_button")
-            ) {
-                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("اشتراک‌گذاری تصویر کارت (فونت وزیرمتن)")
-            }
+                } else {
+                    demoShareNotice =
+                        "در حالت پیش‌نمایش، خروجی و اشتراک‌گذاری فایل تصویر انجام نمی‌شود. این قابلیت پس از فعال‌سازی نسخه ویژه در دسترس خواهد بود."
+                }
+            },
+            modifier = Modifier.fillMaxWidth().testTag("share_occasion_card_button")
+        ) {
+            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                if (isDemo) "اشتراک‌گذاری تصویر (نیازمند نسخه ویژه)"
+                else "اشتراک‌گذاری تصویر کارت (فونت وزیرمتن)"
+            )
+        }
+
+        if (demoShareNotice != null) {
+            DemoStatusNotice(text = demoShareNotice.orEmpty(), icon = Icons.Filled.Info)
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -281,7 +338,6 @@ private fun shareCardBitmap(
         }
         canvas.drawRoundRect(0f, 0f, spec.widthPx.toFloat(), spec.heightPx.toFloat(), 48f, 48f, bgPaint)
 
-        // Subtle inner decorative border
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = template.textColor.copy(alpha = 0.22f).toArgb()
             style = Paint.Style.STROKE

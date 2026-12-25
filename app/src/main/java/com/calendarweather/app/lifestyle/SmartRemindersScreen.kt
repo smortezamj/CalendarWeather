@@ -55,16 +55,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.notify.SmartReminderWorker
+import com.calendarweather.app.premium.DemoModeBanner
+import com.calendarweather.app.premium.DemoModeData
+import com.calendarweather.app.premium.DemoNoticeChip
+import com.calendarweather.app.premium.ModuleAccessMode
+import com.calendarweather.app.premium.PremiumDemoAccessPolicy
 import com.calendarweather.app.premium.PremiumFeature
-import com.calendarweather.app.premium.PremiumLockOverlay
 import com.calendarweather.app.premium.PremiumManager
 import java.util.Calendar
 import java.util.UUID
 
 /**
  * Modular Smart Reminders screen (Premium module C) with full ONCE / DAILY / WEEKLY
- * repeat selection, multi-weekday picking, edit/delete, validation, and honest
- * scheduling vs delivery status display.
+ * repeat selection, multi-weekday picking, edit/delete, and validation.
+ * In Demo Mode, all CRUD operates purely in isolated memory and NO real notifications
+ * or WorkManager jobs are scheduled.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -77,18 +82,27 @@ fun SmartRemindersScreen(
 
     val context = LocalContext.current
     val entitlement by premiumManager.state.collectAsState()
-    val unlocked = entitlement.activeEntitlementIds.contains(PremiumManager.PLAN_ALL_ACCESS) ||
-        entitlement.activeEntitlementIds.contains(PremiumFeature.SMART_REMINDERS.id)
+    val accessMode = PremiumDemoAccessPolicy.resolveAccess(
+        PremiumFeature.SMART_REMINDERS,
+        entitlement,
+        premiumManager
+    )
+    val isDemo = accessMode == ModuleAccessMode.DEMO_PREVIEW
     val store = remember(context) { LifestyleStore(context) }
+    val todayJdn = remember { PersianDate.todayJdn() }
 
-    var reminders by remember { mutableStateOf(store.loadReminders()) }
+    var reminders by remember(isDemo) {
+        mutableStateOf(
+            if (isDemo) DemoModeData.sampleReminders(todayJdn)
+            else store.loadReminders()
+        )
+    }
     var editingId by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
     var selectedHour by remember { mutableIntStateOf(8) }
     var selectedMinute by remember { mutableIntStateOf(0) }
     var selectedRepeat by remember { mutableStateOf(ReminderRepeat.DAILY) }
     var selectedWeekdays by remember { mutableStateOf(setOf(Calendar.SATURDAY)) }
-    val todayJdn = remember { PersianDate.todayJdn() }
     var selectedDateJdn by remember { mutableIntStateOf(todayJdn) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var hasPermission by remember { mutableStateOf(SmartReminderWorker.hasNotificationPermission(context)) }
@@ -139,340 +153,337 @@ fun SmartRemindersScreen(
             )
         }
 
-        if (!unlocked) {
-            PremiumLockOverlay(
+        if (isDemo) {
+            DemoModeBanner(
                 feature = PremiumFeature.SMART_REMINDERS,
+                onExitDemo = onBack,
                 onOpenPremium = onOpenPremium
             )
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        } else if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.NotificationsOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "پیش‌نمایش ساختار ماژول",
+                        text = "مجوز اعلان غیرفعال است؛ یادآور فقط زمان‌بندی می‌شود و تا زمان دادن مجوز نمایش داده نمی‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                        Text("فعال‌سازی")
+                    }
+                }
+            }
+        }
+
+        // Create / Edit Form
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (editingId == null) "افزودن یادآور جدید" else "ویرایش یادآور",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = "• زمان‌بندی دقیق یک‌بار (با غیرفعال‌سازی خودکار پس از ارسال)، روزانه و هفتگی با انتخاب چند روز هفته",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "• استفاده از WorkManager با شناسه یکتا برای جلوگیری از تکرار و مصرف اضافی باتری",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "• احترام کامل به مجوز اعلان اندروید ۱۳ به بالا",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        } else {
-            if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Filled.NotificationsOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "مجوز اعلان غیرفعال است؛ یادآور فقط زمان‌بندی می‌شود و تا زمان دادن مجوز نمایش داده نمی‌شود.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                            Text("فعال‌سازی")
-                        }
+                    if (editingId != null) {
+                        TextButton(onClick = { resetForm() }) { Text("انصراف از ویرایش") }
+                    } else if (isDemo) {
+                        DemoNoticeChip("آزمایشی")
                     }
                 }
-            }
 
-            // Create / Edit Form
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it.take(80)
+                        validationError = null
+                    },
+                    label = { Text("عنوان یادآور") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("reminder_title_input")
+                )
+
+                // Repeat mode selector (Persian)
+                Text("نوع تکرار", style = MaterialTheme.typography.labelMedium)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReminderRepeat.entries.forEach { repeat ->
+                        FilterChip(
+                            selected = selectedRepeat == repeat,
+                            onClick = {
+                                selectedRepeat = repeat
+                                validationError = null
+                            },
+                            label = { Text(repeat.labelFa) },
+                            modifier = Modifier.testTag("reminder_repeat_${repeat.name.lowercase()}")
+                        )
+                    }
+                }
+
+                // Date selector for ONCE
+                if (selectedRepeat == ReminderRepeat.ONCE) {
+                    val jalali = remember(selectedDateJdn) { PersianDate.jdnToJalali(selectedDateJdn) }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = if (editingId == null) "افزودن یادآور جدید" else "ویرایش یادآور",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            text = "تاریخ: ${PersianDate.weekdayName(selectedDateJdn)}، ${PersianDate.faJalali(jalali)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
                         )
-                        if (editingId != null) {
-                            TextButton(onClick = { resetForm() }) { Text("انصراف از ویرایش") }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = {
-                            title = it.take(80)
+                        OutlinedButton(onClick = {
+                            val minJdn = PersianDate.todayJdn()
+                            if (selectedDateJdn > minJdn) selectedDateJdn -= 1
                             validationError = null
-                        },
-                        label = { Text("عنوان یادآور") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("reminder_title_input")
-                    )
+                        }) { Text("روز قبل") }
+                        OutlinedButton(onClick = {
+                            selectedDateJdn += 1
+                            validationError = null
+                        }) { Text("روز بعد") }
+                    }
+                }
 
-                    // Repeat mode selector (Persian)
-                    Text("نوع تکرار", style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReminderRepeat.entries.forEach { repeat ->
+                // Multi-weekday selector for WEEKLY
+                if (selectedRepeat == ReminderRepeat.WEEKLY) {
+                    Text("روزهای هفته (چندانتخابی)", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ReminderScheduler.persianWeekdays.forEach { (dayConst, label) ->
+                            val isSelected = dayConst in selectedWeekdays
                             FilterChip(
-                                selected = selectedRepeat == repeat,
+                                selected = isSelected,
                                 onClick = {
-                                    selectedRepeat = repeat
+                                    selectedWeekdays = if (isSelected) {
+                                        selectedWeekdays - dayConst
+                                    } else {
+                                        selectedWeekdays + dayConst
+                                    }
                                     validationError = null
                                 },
-                                label = { Text(repeat.labelFa) },
-                                modifier = Modifier.testTag("reminder_repeat_${repeat.name.lowercase()}")
+                                label = { Text(label) },
+                                modifier = Modifier.testTag("reminder_day_$dayConst")
                             )
                         }
                     }
+                    Text(
+                        text = "انتخاب‌شده: ${ReminderScheduler.formatWeekdaysFa(selectedWeekdays)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-                    // Date selector for ONCE
-                    if (selectedRepeat == ReminderRepeat.ONCE) {
-                        val jalali = remember(selectedDateJdn) { PersianDate.jdnToJalali(selectedDateJdn) }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Hour & Minute steppers
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "ساعت: ${ReminderScheduler.formatTimeFa(selectedHour, selectedMinute)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(onClick = { selectedHour = (selectedHour + 23) % 24 }) { Text("س-") }
+                    OutlinedButton(onClick = { selectedHour = (selectedHour + 1) % 24 }) { Text("س+") }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "دقیقه: ${PersianDate.faNum(selectedMinute).padStart(2, '۰')}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(onClick = { selectedMinute = (selectedMinute + 55) % 60 }) { Text("د-") }
+                    OutlinedButton(onClick = { selectedMinute = (selectedMinute + 5) % 60 }) { Text("د+") }
+                }
+
+                if (validationError != null) {
+                    Text(
+                        text = validationError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        if (PremiumDemoAccessPolicy.shouldScheduleNotifications(accessMode) &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !hasPermission
                         ) {
-                            Text(
-                                text = "تاریخ: ${PersianDate.weekdayName(selectedDateJdn)}، ${PersianDate.faJalali(jalali)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedButton(onClick = {
-                                val minJdn = PersianDate.todayJdn()
-                                if (selectedDateJdn > minJdn) selectedDateJdn -= 1
-                                validationError = null
-                            }) { Text("روز قبل") }
-                            OutlinedButton(onClick = {
-                                selectedDateJdn += 1
-                                validationError = null
-                            }) { Text("روز بعد") }
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
-                    }
-
-                    // Multi-weekday selector for WEEKLY
-                    if (selectedRepeat == ReminderRepeat.WEEKLY) {
-                        Text("روزهای هفته (چندانتخابی)", style = MaterialTheme.typography.labelMedium)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            ReminderScheduler.persianWeekdays.forEach { (dayConst, label) ->
-                                val isSelected = dayConst in selectedWeekdays
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = {
-                                        selectedWeekdays = if (isSelected) {
-                                            selectedWeekdays - dayConst
-                                        } else {
-                                            selectedWeekdays + dayConst
-                                        }
-                                        validationError = null
-                                    },
-                                    label = { Text(label) },
-                                    modifier = Modifier.testTag("reminder_day_$dayConst")
-                                )
-                            }
+                        val now = System.currentTimeMillis()
+                        val candidate = SmartReminder(
+                            id = editingId ?: if (isDemo) "demo_${UUID.randomUUID()}" else UUID.randomUUID().toString(),
+                            title = title.trim(),
+                            hour = selectedHour,
+                            minute = selectedMinute,
+                            repeat = selectedRepeat,
+                            enabled = true,
+                            selectedWeekdays = if (selectedRepeat == ReminderRepeat.WEEKLY) selectedWeekdays else emptySet(),
+                            scheduledDateJdn = if (selectedRepeat == ReminderRepeat.ONCE) selectedDateJdn else null,
+                            completed = false,
+                            lastDeliveredAtMillis = null
+                        )
+                        val error = ReminderScheduler.validate(candidate, now)
+                        if (error != null) {
+                            validationError = error
+                            return@Button
                         }
-                        Text(
-                            text = "انتخاب‌شده: ${ReminderScheduler.formatWeekdaysFa(selectedWeekdays)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // Hour & Minute steppers
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "ساعت: ${ReminderScheduler.formatTimeFa(selectedHour, selectedMinute)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(onClick = { selectedHour = (selectedHour + 23) % 24 }) { Text("س-") }
-                        OutlinedButton(onClick = { selectedHour = (selectedHour + 1) % 24 }) { Text("س+") }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "دقیقه: ${PersianDate.faNum(selectedMinute).padStart(2, '۰')}",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(onClick = { selectedMinute = (selectedMinute + 55) % 60 }) { Text("د-") }
-                        OutlinedButton(onClick = { selectedMinute = (selectedMinute + 5) % 60 }) { Text("د+") }
-                    }
-
-                    if (validationError != null) {
-                        Text(
-                            text = validationError.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                            val now = System.currentTimeMillis()
-                            val candidate = SmartReminder(
-                                id = editingId ?: UUID.randomUUID().toString(),
-                                title = title.trim(),
-                                hour = selectedHour,
-                                minute = selectedMinute,
-                                repeat = selectedRepeat,
-                                enabled = true,
-                                selectedWeekdays = if (selectedRepeat == ReminderRepeat.WEEKLY) selectedWeekdays else emptySet(),
-                                scheduledDateJdn = if (selectedRepeat == ReminderRepeat.ONCE) selectedDateJdn else null,
-                                completed = false,
-                                lastDeliveredAtMillis = null
-                            )
-                            val error = ReminderScheduler.validate(candidate, now)
-                            if (error != null) {
-                                validationError = error
-                                return@Button
-                            }
-                            val nextList = if (editingId == null) {
-                                reminders + candidate
-                            } else {
-                                reminders.map { if (it.id == editingId) candidate else it }
-                            }
-                            reminders = nextList
+                        val nextList = if (editingId == null) {
+                            reminders + candidate
+                        } else {
+                            reminders.map { if (it.id == editingId) candidate else it }
+                        }
+                        reminders = nextList
+                        if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
                             store.saveReminders(nextList)
+                        }
+                        if (PremiumDemoAccessPolicy.shouldScheduleNotifications(accessMode)) {
                             SmartReminderWorker.scheduleReminder(context, candidate, now)
-                            resetForm()
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("reminder_save_button")
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (editingId == null) "زمان‌بندی یادآور" else "ذخیره تغییرات")
-                    }
+                        }
+                        resetForm()
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("reminder_save_button")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        when {
+                            editingId != null && isDemo -> "ذخیره موقت تغییرات"
+                            editingId != null -> "ذخیره تغییرات"
+                            isDemo -> "ثبت آزمایشی (بدون اعلان واقعی)"
+                            else -> "زمان‌بندی یادآور"
+                        }
+                    )
                 }
             }
+        }
 
-            // Saved reminders list
-            reminders.forEach { item ->
-                val statusText = when {
-                    item.completed && item.repeat == ReminderRepeat.ONCE -> "انجام و غیرفعال شد"
-                    !item.enabled -> "غیرفعال"
-                    !hasPermission -> "زمان‌بندی‌شده (نیازمند مجوز اعلان)"
-                    else -> "زمان‌بندی‌شده"
+        // Reminders list (real or isolated demo)
+        reminders.forEach { item ->
+            val statusText = when {
+                isDemo && !item.enabled -> "آزمایشی — غیرفعال"
+                isDemo -> "آزمایشی — اعلان واقعی زمان‌بندی نمی‌شود"
+                item.completed && item.repeat == ReminderRepeat.ONCE -> "انجام و غیرفعال شد"
+                !item.enabled -> "غیرفعال"
+                !hasPermission -> "زمان‌بندی‌شده (نیازمند مجوز اعلان)"
+                else -> "زمان‌بندی‌شده"
+            }
+            val detailText = buildString {
+                append(ReminderScheduler.formatTimeFa(item.hour, item.minute))
+                append(" • ")
+                append(item.repeat.labelFa)
+                if (item.repeat == ReminderRepeat.WEEKLY) {
+                    append(" (")
+                    append(ReminderScheduler.formatWeekdaysFa(item.selectedWeekdays))
+                    append(")")
+                } else if (item.repeat == ReminderRepeat.ONCE && item.scheduledDateJdn != null) {
+                    append(" (")
+                    append(PersianDate.faJalali(PersianDate.jdnToJalali(item.scheduledDateJdn)))
+                    append(")")
                 }
-                val detailText = buildString {
-                    append(ReminderScheduler.formatTimeFa(item.hour, item.minute))
-                    append(" • ")
-                    append(item.repeat.labelFa)
-                    if (item.repeat == ReminderRepeat.WEEKLY) {
-                        append(" (")
-                        append(ReminderScheduler.formatWeekdaysFa(item.selectedWeekdays))
-                        append(")")
-                    } else if (item.repeat == ReminderRepeat.ONCE && item.scheduledDateJdn != null) {
-                        append(" (")
-                        append(PersianDate.faJalali(PersianDate.jdnToJalali(item.scheduledDateJdn)))
-                        append(")")
-                    }
-                }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                if (item.enabled && !item.completed) Icons.Filled.NotificationsActive
-                                else Icons.Filled.NotificationsOff,
-                                contentDescription = null,
-                                tint = if (item.enabled && !item.completed) MaterialTheme.colorScheme.primary
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (item.enabled && !item.completed) Icons.Filled.NotificationsActive
+                            else Icons.Filled.NotificationsOff,
+                            contentDescription = null,
+                            tint = if (item.enabled && !item.completed) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.title, fontWeight = FontWeight.Bold)
+                            Text(
+                                detailText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (item.completed) MaterialTheme.colorScheme.secondary
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(item.title, fontWeight = FontWeight.Bold)
-                                Text(
-                                    detailText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    statusText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (item.completed) MaterialTheme.colorScheme.secondary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Switch(
-                                checked = item.enabled && !item.completed,
-                                onCheckedChange = { enabled ->
-                                    val updated = item.copy(
-                                        enabled = enabled,
-                                        completed = if (enabled) false else item.completed
-                                    )
-                                    val next = reminders.map { if (it.id == item.id) updated else it }
-                                    reminders = next
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Switch(
+                            checked = item.enabled && !item.completed,
+                            onCheckedChange = { enabled ->
+                                val updated = item.copy(
+                                    enabled = enabled,
+                                    completed = if (enabled) false else item.completed
+                                )
+                                val next = reminders.map { if (it.id == item.id) updated else it }
+                                reminders = next
+                                if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
                                     store.saveReminders(next)
+                                }
+                                if (PremiumDemoAccessPolicy.shouldScheduleNotifications(accessMode)) {
                                     if (enabled) {
                                         SmartReminderWorker.scheduleReminder(context, updated)
                                     } else {
                                         SmartReminderWorker.cancelReminder(context, updated.id)
                                     }
                                 }
-                            )
-                            IconButton(onClick = { loadIntoForm(item) }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "ویرایش یادآور")
                             }
-                            IconButton(onClick = {
-                                val next = reminders.filterNot { it.id == item.id }
-                                reminders = next
+                        )
+                        IconButton(onClick = { loadIntoForm(item) }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "ویرایش یادآور")
+                        }
+                        IconButton(onClick = {
+                            val next = reminders.filterNot { it.id == item.id }
+                            reminders = next
+                            if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
                                 store.saveReminders(next)
-                                SmartReminderWorker.cancelReminder(context, item.id)
-                                if (editingId == item.id) resetForm()
-                            }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "حذف یادآور", tint = MaterialTheme.colorScheme.error)
                             }
+                            if (PremiumDemoAccessPolicy.shouldScheduleNotifications(accessMode)) {
+                                SmartReminderWorker.cancelReminder(context, item.id)
+                            }
+                            if (editingId == item.id) resetForm()
+                        }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "حذف یادآور", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }

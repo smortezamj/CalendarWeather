@@ -39,13 +39,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.calendarweather.app.calendar.PersianDate
+import com.calendarweather.app.premium.DemoModeBanner
+import com.calendarweather.app.premium.DemoModeData
+import com.calendarweather.app.premium.DemoNoticeChip
+import com.calendarweather.app.premium.ModuleAccessMode
+import com.calendarweather.app.premium.PremiumDemoAccessPolicy
 import com.calendarweather.app.premium.PremiumFeature
-import com.calendarweather.app.premium.PremiumLockOverlay
 import com.calendarweather.app.premium.PremiumManager
 import java.util.UUID
 
 /**
  * Habits & Daily Planner screen (Premium module E).
+ * In Demo Mode, operates on isolated in-memory sample records without modifying real data.
  */
 @Composable
 fun HabitsPlannerScreen(
@@ -57,14 +62,31 @@ fun HabitsPlannerScreen(
 
     val context = LocalContext.current
     val entitlement by premiumManager.state.collectAsState()
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.HABITS_PLANNER, entitlement)
+    val accessMode = PremiumDemoAccessPolicy.resolveAccess(
+        PremiumFeature.HABITS_PLANNER,
+        entitlement,
+        premiumManager
+    )
+    val isDemo = accessMode == ModuleAccessMode.DEMO_PREVIEW
     val store = remember(context) { LifestyleStore(context) }
     val todayJdn = remember { PersianDate.todayJdn() }
 
-    var habits by remember { mutableStateOf(store.loadHabits()) }
-    var tasks by remember { mutableStateOf(store.loadTasks()) }
+    var habits by remember(isDemo) {
+        mutableStateOf(
+            if (isDemo) DemoModeData.sampleHabits(todayJdn)
+            else store.loadHabits()
+        )
+    }
+    var tasks by remember(isDemo) {
+        mutableStateOf(
+            if (isDemo) DemoModeData.sampleTasks(todayJdn)
+            else store.loadTasks()
+        )
+    }
     var newHabit by remember { mutableStateOf("") }
     var newTask by remember { mutableStateOf("") }
+
+    val (doneTasks, totalTasks) = remember(tasks) { LifestyleStats.taskCompletionSummary(tasks) }
 
     Column(
         modifier = Modifier
@@ -84,112 +106,175 @@ fun HabitsPlannerScreen(
             )
         }
 
-        if (!unlocked) {
-            PremiumLockOverlay(
+        if (isDemo) {
+            DemoModeBanner(
                 feature = PremiumFeature.HABITS_PLANNER,
+                onExitDemo = onBack,
                 onOpenPremium = onOpenPremium
             )
-        } else {
-            // Tasks section
+        }
+
+        // Summary strip
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "${PersianDate.faNum(doneTasks)} / ${PersianDate.faNum(totalTasks)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text("کارهای انجام‌شده", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            val avgHabit = remember(habits, todayJdn) {
+                if (habits.isEmpty()) 0
+                else habits.map { LifestyleStats.habitCompletionPercent(it, 7, todayJdn) }.average().toInt()
+            }
+            Card(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "${PersianDate.faNum(avgHabit)}٪",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text("میانگین عادت‌ها (۷ روز)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+        }
+
+        // Tasks section
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text("کارهای امروز", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = newTask,
-                            onValueChange = { newTask = it.take(100) },
-                            label = { Text("کار جدید") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                if (newTask.isNotBlank()) {
-                                    val next = tasks + PlannerTask(UUID.randomUUID().toString(), newTask.trim(), todayJdn)
-                                    tasks = next
-                                    store.saveTasks(next)
-                                    newTask = ""
-                                }
-                            }
-                        ) { Text("ثبت") }
-                    }
-                    tasks.forEach { task ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = task.done,
-                                onCheckedChange = { done ->
-                                    val next = tasks.map { if (it.id == task.id) it.copy(done = done) else it }
-                                    tasks = next
-                                    store.saveTasks(next)
-                                }
-                            )
-                            Text(task.title, modifier = Modifier.weight(1f))
-                            IconButton(onClick = {
-                                val next = tasks.filterNot { it.id == task.id }
+                    if (isDemo) DemoNoticeChip("موقت")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newTask,
+                        onValueChange = { newTask = it.take(100) },
+                        label = { Text("کار جدید") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (newTask.isNotBlank()) {
+                                val next = tasks + PlannerTask(UUID.randomUUID().toString(), newTask.trim(), todayJdn)
                                 tasks = next
-                                store.saveTasks(next)
-                            }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "حذف کار", tint = MaterialTheme.colorScheme.error)
+                                if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
+                                    store.saveTasks(next)
+                                }
+                                newTask = ""
                             }
+                        }
+                    ) { Text("ثبت") }
+                }
+                tasks.forEach { task ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = task.done,
+                            onCheckedChange = { done ->
+                                val next = tasks.map { if (it.id == task.id) it.copy(done = done) else it }
+                                tasks = next
+                                if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
+                                    store.saveTasks(next)
+                                }
+                            }
+                        )
+                        Text(task.title, modifier = Modifier.weight(1f))
+                        IconButton(onClick = {
+                            val next = tasks.filterNot { it.id == task.id }
+                            tasks = next
+                            if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
+                                store.saveTasks(next)
+                            }
+                        }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "حذف کار", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
             }
+        }
 
-            // Habits section
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Habits section
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text("عادت‌های هفتگی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = newHabit,
-                            onValueChange = { newHabit = it.take(80) },
-                            label = { Text("عادت جدید") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                if (newHabit.isNotBlank()) {
-                                    val next = habits + HabitItem(UUID.randomUUID().toString(), newHabit.trim())
-                                    habits = next
+                    if (isDemo) DemoNoticeChip("موقت")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newHabit,
+                        onValueChange = { newHabit = it.take(80) },
+                        label = { Text("عادت جدید") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (newHabit.isNotBlank()) {
+                                val next = habits + HabitItem(UUID.randomUUID().toString(), newHabit.trim())
+                                habits = next
+                                if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
                                     store.saveHabits(next)
-                                    newHabit = ""
                                 }
+                                newHabit = ""
                             }
-                        ) { Text("ثبت") }
-                    }
-                    habits.forEach { habit ->
-                        val doneToday = habit.completedJdns.contains(todayJdn)
-                        val percent = LifestyleStats.habitCompletionPercent(habit, 7, todayJdn)
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = doneToday,
-                                    onCheckedChange = { checked ->
-                                        val jdns = if (checked) habit.completedJdns + todayJdn else habit.completedJdns - todayJdn
-                                        val next = habits.map { if (it.id == habit.id) it.copy(completedJdns = jdns) else it }
-                                        habits = next
+                        }
+                    ) { Text("ثبت") }
+                }
+                habits.forEach { habit ->
+                    val doneToday = habit.completedJdns.contains(todayJdn)
+                    val percent = LifestyleStats.habitCompletionPercent(habit, 7, todayJdn)
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = doneToday,
+                                onCheckedChange = { checked ->
+                                    val jdns = if (checked) habit.completedJdns + todayJdn else habit.completedJdns - todayJdn
+                                    val next = habits.map { if (it.id == habit.id) it.copy(completedJdns = jdns) else it }
+                                    habits = next
+                                    if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
                                         store.saveHabits(next)
                                     }
-                                )
-                                Text(habit.title, modifier = Modifier.weight(1f))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("${PersianDate.faNum(percent)}٪", style = MaterialTheme.typography.labelSmall)
-                            }
-                            LinearProgressIndicator(
-                                progress = { percent / 100f },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                                }
                             )
+                            Text(habit.title, modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("${PersianDate.faNum(percent)}٪", style = MaterialTheme.typography.labelSmall)
                         }
+                        LinearProgressIndicator(
+                            progress = { percent / 100f },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                        )
                     }
                 }
             }

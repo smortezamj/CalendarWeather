@@ -139,25 +139,16 @@ fun PremiumFeatureCard(
                 PremiumBadge(unlocked = unlocked)
             }
 
-            if (feature.requiresExternalBackend) {
-                Spacer(modifier = Modifier.height(10.dp))
+            if (!unlocked) {
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.CloudOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    DemoNoticeChip(text = "پیش‌نمایش تعاملی")
                     Text(
-                        text = "سرویس آنلاین / سرور امن هنوز متصل نشده است",
+                        text = if (feature.requiresExternalBackend) "نیازمند سرویس آنلاین (داده نمونه)" else "آزمایش بدون نیاز به اشتراک",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

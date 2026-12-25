@@ -46,18 +46,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.calendarweather.app.calendar.PersianDate
+import com.calendarweather.app.lifestyle.DashboardConfig
 import com.calendarweather.app.lifestyle.DashboardConfigManager
 import com.calendarweather.app.lifestyle.DashboardLayoutMode
 import com.calendarweather.app.lifestyle.LifestyleStore
+import com.calendarweather.app.premium.DemoModeBanner
+import com.calendarweather.app.premium.DemoModeData
+import com.calendarweather.app.premium.DemoNoticeChip
+import com.calendarweather.app.premium.ModuleAccessMode
+import com.calendarweather.app.premium.PremiumDemoAccessPolicy
 import com.calendarweather.app.premium.PremiumFeature
-import com.calendarweather.app.premium.PremiumLockOverlay
 import com.calendarweather.app.premium.PremiumManager
 
 /**
  * Advanced Dashboard customization screen (Premium module A).
- * Persists layout mode, widget ordering (via accessible move-up / move-down controls),
- * and widget visibility locally in `lifestyle_prefs_v3` using stable widget IDs.
- * Free HomeDashboardScreen remains completely unchanged.
+ * - Unlocked: persists changes locally in `lifestyle_prefs_v3`.
+ * - Demo Preview: fully interactive temporary customization without altering saved user settings.
  */
 @Composable
 fun AdvancedDashboardScreen(
@@ -69,14 +73,27 @@ fun AdvancedDashboardScreen(
 
     val context = LocalContext.current
     val entitlement by premiumManager.state.collectAsState()
-    val unlocked = premiumManager.isFeatureUnlocked(PremiumFeature.ADVANCED_DASHBOARD, entitlement)
+    val accessMode = PremiumDemoAccessPolicy.resolveAccess(
+        PremiumFeature.ADVANCED_DASHBOARD,
+        entitlement,
+        premiumManager
+    )
+    val isDemo = accessMode == ModuleAccessMode.DEMO_PREVIEW
     val store = remember(context) { LifestyleStore(context) }
-    var config by remember { mutableStateOf(store.loadDashboardConfig()) }
 
-    fun updateConfig(next: com.calendarweather.app.lifestyle.DashboardConfig) {
+    var config by remember(isDemo) {
+        mutableStateOf(
+            if (isDemo) DemoModeData.sampleDashboardConfig()
+            else store.loadDashboardConfig()
+        )
+    }
+
+    fun updateConfig(next: DashboardConfig) {
         val normalized = DashboardConfigManager.normalize(next)
         config = normalized
-        store.saveDashboardConfig(normalized)
+        if (PremiumDemoAccessPolicy.shouldPersistUserData(accessMode)) {
+            store.saveDashboardConfig(normalized)
+        }
     }
 
     Column(
@@ -99,21 +116,20 @@ fun AdvancedDashboardScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            if (unlocked) {
-                OutlinedButton(
-                    onClick = { updateConfig(DashboardConfigManager.reset()) },
-                    modifier = Modifier.testTag("adv_dashboard_reset_button")
-                ) {
-                    Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("پیش‌فرض")
-                }
+            OutlinedButton(
+                onClick = { updateConfig(DashboardConfigManager.reset()) },
+                modifier = Modifier.testTag("adv_dashboard_reset_button")
+            ) {
+                Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("پیش‌فرض")
             }
         }
 
-        if (!unlocked) {
-            PremiumLockOverlay(
+        if (isDemo) {
+            DemoModeBanner(
                 feature = PremiumFeature.ADVANCED_DASHBOARD,
+                onExitDemo = onBack,
                 onOpenPremium = onOpenPremium
             )
         }
@@ -125,20 +141,24 @@ fun AdvancedDashboardScreen(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "چیدمان داشبورد",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "چیدمان داشبورد",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (isDemo) DemoNoticeChip("موقت")
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 DashboardLayoutMode.entries.forEach { mode ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(
                             selected = config.layoutMode == mode,
-                            onClick = {
-                                if (unlocked) updateConfig(DashboardConfigManager.setLayoutMode(config, mode))
-                            },
-                            enabled = unlocked,
+                            onClick = { updateConfig(DashboardConfigManager.setLayoutMode(config, mode)) },
                             modifier = Modifier.testTag("dashboard_layout_${mode.name.lowercase()}")
                         )
                         Text(mode.labelFa, style = MaterialTheme.typography.bodyMedium)
@@ -160,7 +180,11 @@ fun AdvancedDashboardScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "با دکمه‌های بالا و پایین ترتیب نمایش کارت‌ها را تنظیم کنید. تغییرات به‌صورت خودکار روی دستگاه ذخیره می‌شوند.",
+                    text = if (isDemo) {
+                        "تغییرات زیر فقط در پیش‌نمایش فعلی اعمال می‌شوند و روی داشبورد واقعی شما ذخیره نمی‌شوند."
+                    } else {
+                        "با دکمه‌های بالا و پایین ترتیب نمایش کارت‌ها را تنظیم کنید. تغییرات به‌صورت خودکار روی دستگاه ذخیره می‌شوند."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -168,8 +192,8 @@ fun AdvancedDashboardScreen(
 
                 config.widgetOrder.forEachIndexed { idx, widget ->
                     val isVisible = widget !in config.hiddenWidgets
-                    val canMoveUp = unlocked && idx > 0
-                    val canMoveDown = unlocked && idx < config.widgetOrder.lastIndex
+                    val canMoveUp = idx > 0
+                    val canMoveDown = idx < config.widgetOrder.lastIndex
 
                     Row(
                         modifier = Modifier
@@ -233,9 +257,8 @@ fun AdvancedDashboardScreen(
                         Switch(
                             checked = isVisible,
                             onCheckedChange = {
-                                if (unlocked) updateConfig(DashboardConfigManager.toggleVisibility(config, widget))
+                                updateConfig(DashboardConfigManager.toggleVisibility(config, widget))
                             },
-                            enabled = unlocked,
                             modifier = Modifier.testTag("widget_toggle_${widget.id}")
                         )
                     }
@@ -252,18 +275,38 @@ fun AdvancedDashboardScreen(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "پیش‌نمایش ترتیب فعال (${config.layoutMode.labelFa})",
+                    text = "پیش‌نمایش زنده ترتیب کارت‌ها (${config.layoutMode.labelFa})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 config.visibleWidgets().forEachIndexed { i, widget ->
-                    Text(
-                        text = "${PersianDate.faNum(i + 1)}. ${widget.titleFa}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp,
+                                vertical = if (config.layoutMode == DashboardLayoutMode.COMPACT) 8.dp else 12.dp
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${PersianDate.faNum(i + 1)}. ${widget.titleFa}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (config.layoutMode == DashboardLayoutMode.PRAYER_FOCUS && widget.id == "prayer_times") "اولویت ویژه" else "فعال",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }
