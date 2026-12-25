@@ -4,6 +4,8 @@ import android.app.Application
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.calendarweather.app.audio.AudioAlarmScheduler
+import com.calendarweather.app.audio.AudioStore
 import com.calendarweather.app.calendar.PersianDate
 import com.calendarweather.app.data.AppSettings
 import com.calendarweather.app.data.BackupCodec
@@ -180,6 +182,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .data?.timings
             }.onSuccess { timings ->
                 _prayer.value = PrayerState(loading = false, error = null, data = timings)
+                if (timings != null) {
+                    val app = getApplication<Application>()
+                    AudioStore(app).saveLastPrayerTimings(timings, current.name)
+                    AudioAlarmScheduler.reconcile(app, timingsOverride = timings, isDemoMode = false)
+                }
             }.onFailure {
                 _prayer.value = PrayerState(
                     loading = false,

@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -125,6 +127,7 @@ object AgricultureAnalyzer {
 fun AgricultureModeScreen(
     viewModel: MainViewModel,
     premiumManager: PremiumManager,
+    onOpenIrrigationManagement: (() -> Unit)? = null,
     onOpenPremium: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -181,6 +184,38 @@ fun AgricultureModeScreen(
                 onExitDemo = onBack,
                 onOpenPremium = onOpenPremium
             )
+        }
+
+        if (onOpenIrrigationManagement != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "مدیریت کامل آبیاری (رایگان)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "ساخت چندین برنامه آبیاری، محاسبه نوبت بعدی و تأخیر، ثبت سوابق و یادآور خودکار برای همه کاربران رایگان است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Button(
+                        onClick = onOpenIrrigationManagement,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("agri_open_irrigation_management")
+                    ) {
+                        Icon(Icons.Filled.WaterDrop, contentDescription = null)
+                        Spacer(modifier = Modifier.padding(4.dp))
+                        Text("ورود به مدیریت آبیاری")
+                    }
+                }
+            }
         }
 
         // Interactive irrigation planning controls

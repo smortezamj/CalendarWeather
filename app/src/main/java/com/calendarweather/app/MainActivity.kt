@@ -49,6 +49,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.calendarweather.app.agriculture.IrrigationManagementScreen
+import com.calendarweather.app.agriculture.IrrigationReminderWorker
+import com.calendarweather.app.audio.AudioAlarmScheduler
+import com.calendarweather.app.audio.AudioSettingsScreen
+import com.calendarweather.app.audio.IslamicAudioHubScreen
 import com.calendarweather.app.cards.OccasionCardScreen
 import com.calendarweather.app.data.SettingsStore
 import com.calendarweather.app.lifestyle.HabitsPlannerScreen
@@ -91,6 +96,9 @@ sealed interface AppRoute {
     data object More : AppRoute
     data object PrayerTimes : AppRoute
     data object PersonalEvents : AppRoute
+    data object IrrigationManagement : AppRoute
+    data object IslamicAudio : AppRoute
+    data object AudioSettings : AppRoute
     data object About : AppRoute
     data object Settings : AppRoute
     data object Premium : AppRoute
@@ -126,6 +134,8 @@ class MainActivity : ComponentActivity() {
         // Reconcile active per-reminder WorkManager jobs on launch/app-update
         // and remove any legacy periodic polling work.
         SmartReminderWorker.reconcileAll(this)
+        IrrigationReminderWorker.reconcileAll(this)
+        AudioAlarmScheduler.reconcile(this, isDemoMode = false)
 
         setContent {
             CalendarWeatherRoot()
@@ -302,6 +312,8 @@ fun MainApp(
                     AppRoute.More -> MoreHubScreen(
                         premiumManager = premiumManager,
                         onOpenPrayerTimes = { pushRoute(AppRoute.PrayerTimes) },
+                        onOpenIslamicAudio = { pushRoute(AppRoute.IslamicAudio) },
+                        onOpenIrrigationManagement = { pushRoute(AppRoute.IrrigationManagement) },
                         onOpenQibla = { selectTab(AppRoute.Qibla) },
                         onOpenRakatCounter = { pushRoute(AppRoute.RakatCounter) },
                         onOpenAbout = { pushRoute(AppRoute.About) },
@@ -316,6 +328,19 @@ fun MainApp(
                         onOpenRakatCounter = { pushRoute(AppRoute.RakatCounter) },
                         onBack = { popRoute() }
                     )
+                    AppRoute.IrrigationManagement -> IrrigationManagementScreen(
+                        onBack = { popRoute() },
+                        isDemoMode = false
+                    )
+                    AppRoute.IslamicAudio -> IslamicAudioHubScreen(
+                        mainViewModel = viewModel,
+                        onOpenSettings = { pushRoute(AppRoute.AudioSettings) },
+                        onBack = { popRoute() }
+                    )
+                    AppRoute.AudioSettings -> AudioSettingsScreen(
+                        mainViewModel = viewModel,
+                        onBack = { popRoute() }
+                    )
                     AppRoute.PersonalEvents -> PersonalEventsScreen(
                         viewModel = viewModel,
                         onBack = { popRoute() }
@@ -326,7 +351,11 @@ fun MainApp(
                     }
                     AppRoute.Settings -> {
                         BackHandler(onBack = { popRoute() })
-                        SettingsScreen(viewModel = viewModel, onBack = { popRoute() })
+                        SettingsScreen(
+                            viewModel = viewModel,
+                            onOpenAudioSettings = { pushRoute(AppRoute.AudioSettings) },
+                            onBack = { popRoute() }
+                        )
                     }
                     AppRoute.Premium -> PremiumScreen(
                         premiumManager = premiumManager,
@@ -373,6 +402,7 @@ fun MainApp(
                         PremiumFeature.AGRICULTURE_MODE -> AgricultureModeScreen(
                             viewModel = viewModel,
                             premiumManager = premiumManager,
+                            onOpenIrrigationManagement = { pushRoute(AppRoute.IrrigationManagement) },
                             onOpenPremium = { pushRoute(AppRoute.Premium) },
                             onBack = { popRoute() }
                         )

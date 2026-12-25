@@ -27,12 +27,14 @@ import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Card
@@ -64,6 +66,8 @@ import com.calendarweather.app.premium.PremiumManager
 fun MoreHubScreen(
     premiumManager: PremiumManager,
     onOpenPrayerTimes: () -> Unit,
+    onOpenIslamicAudio: () -> Unit,
+    onOpenIrrigationManagement: () -> Unit,
     onOpenQibla: () -> Unit,
     onOpenRakatCounter: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -96,6 +100,10 @@ fun MoreHubScreen(
         ) {
             Column {
                 HubRow("اوقات شرعی", "نمایش دقیق اوقات امروز و قبله", Icons.Filled.Schedule, onOpenPrayerTimes, testTag = "hub_prayer_times")
+                HubDivider()
+                HubRow("اذان، قرآن و ادعیه", "پخش اذان، تلاوت پیش از اذان و ادعیه ماه رمضان", Icons.Filled.LibraryMusic, onOpenIslamicAudio, testTag = "hub_islamic_audio")
+                HubDivider()
+                HubRow("مدیریت آبیاری", "زمان‌بندی مزرعه و باغ، یادآور و تاریخچه", Icons.Filled.WaterDrop, onOpenIrrigationManagement, testTag = "hub_irrigation_management")
                 HubDivider()
                 HubRow("رویدادهای شخصی", "مدیریت مناسبت‌ها و پشتیبان‌گیری JSON", Icons.Filled.EventNote, onOpenPersonalEvents, testTag = "hub_personal_events")
                 HubDivider()
